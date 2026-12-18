@@ -113,47 +113,80 @@ jobs:
           if-no-files-found: ignore
 
   # The multi-arch server image, pushed to GHCR from main (latest) and from v* tags.
+  # tiny-ci runners are containers without iptables or mount, so Docker, buildx and QEMU can't
+  # run there. The image is assembled without them instead: the same steps as server/Dockerfile
+  # (web app, then a static Go binary per arch), appended by crane onto the distroless base.
+  # The image doesn't declare VOLUME /data; mount /data as server/compose.yaml does.
   image:
     name: Server image
     if: github.event_name != 'pull_request'
     needs: web-server
     runs-on: tiny-ci
-    timeout-minutes: 60
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
+    env:
+      BASE: gcr.io/distroless/static-debian12:nonroot
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      # tiny-ci has the docker CLI but no running daemon; an arm64 build under QEMU needs swap.
-      - uses: ./.github/actions/docker
       - uses: ./.github/actions/swap
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Image tags
-        id: tags
+          package_json_file: web/package.json
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Install crane
+        run: go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+
+      - name: Build the web app into server/webdist
+        working-directory: web
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Build the server for amd64 and arm64
+        working-directory: server
         run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/image"
+          mkdir -p "$out/data/data"
+          # An empty /data owned by nonroot, so a fresh named volume is writable too.
+          tar -C "$out/data" --numeric-owner --owner=65532 --group=65532 -cf "$out/data.tar" data
+          for arch in amd64 arm64; do
+            mkdir -p "$out/$arch"
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "$out/$arch/mimmi-server" .
+            tar -C "$out/$arch" --numeric-owner --owner=0 --group=0 -cf "$out/$arch.tar" mimmi-server
+          done
+
+      - name: Push the image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
           IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mimmi-server
-          {
-            echo "list<<EOF"
-            echo "$IMAGE:sha-${GITHUB_SHA::7}"
-            if [ "$GITHUB_REF" = "refs/heads/main" ]; then echo "$IMAGE:latest"; fi
-            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "$IMAGE:${GITHUB_REF_NAME#v}"; fi
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: server/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.tags.outputs.list }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          out="$RUNNER_TEMP/image"
+          crane auth login ghcr.io -u "$ACTOR" --password-stdin <<<"$GHCR_TOKEN"
+          manifests=()
+          for arch in amd64 arm64; do
+            manifests+=(-m "$(crane mutate "$BASE" --platform "linux/$arch" \
+              --append "$out/$arch.tar" --append "$out/data.tar" \
+              --entrypoint /mimmi-server \
+              --env MIMMI_DATA_DIR=/data --env MIMMI_ADDR=127.0.0.1:8484 \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --repo "$IMAGE")")
+          done
+          crane index append "${manifests[@]}" -t "$IMAGE:sha-${GITHUB_SHA::7}"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then crane tag "$IMAGE:sha-${GITHUB_SHA::7}" latest; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then crane tag "$IMAGE:sha-${GITHUB_SHA::7}" "${GITHUB_REF_NAME#v}"; fi
+          for arch in amd64 arm64; do
+            crane config --platform "linux/$arch" "$IMAGE:sha-${GITHUB_SHA::7}" | jq -c '{arch: .architecture, user: .config.User, entrypoint: .config.Entrypoint, env: .config.Env}'
+          done

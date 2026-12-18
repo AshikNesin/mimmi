@@ -1,0 +1,31 @@
+{
+  "note": "record_key = HKDF-SHA256(master_key, salt=empty, info='mimmi\/v1\/record', 32). ciphertext = 0x01 || nonce || AES-256-GCM(record_key, nonce, plaintext, aad='record'+id). keycheck decrypts with keycheck_key and aad 'keycheck' to 'mimmi-keycheck'. Decrypting 'tampered' must fail.",
+  "master_key_hex": "8f3a1c5e7b2d4f6091a3c5e7f9b1d3f5a7c9e1f3b5d7f9a1c3e5f7b9d1f3a5c7",
+  "record_key_hex": "582a639bd942c843a71a1b4b5c285e5072bf138b18eed1b5e66da3806aad8bbd",
+  "keycheck_key_hex": "821355ef06faa0db63854980f9390a22e6fbaf15229650b7643c01d1d52bfed0",
+  "keycheck_b64": "AaA5Yk5mBpX\/ItwJ9lqpJL6HvnIuC4iHordOqimzY8jS60z3UvGkiHarNw==",
+  "cases": [
+    {
+      "id": "6f1c2a9e-3b4d-4e5f-8a7b-1c2d3e4f5a6b",
+      "plaintext": "{\"v\":1,\"type\":\"entry\",\"id\":\"6f1c2a9e-3b4d-4e5f-8a7b-1c2d3e4f5a6b\",\"text\":\"# Hello\\nWorld\"}",
+      "nonce_hex": "000102030405060708090a0b",
+      "ciphertext_b64": "AQABAgMEBQYHCAkKC1+EE3Mz9kHH9wvwx7J0smGY4ZeUWZpcGWObrybGqJbx2qWkJC\/1rDd\/o7m7kcjo\/fIOuSldXgzs6i0eUc6BgOJhNewaRL2UjDb9tE+neMQ575XOWFMf84FFXS5KShA9mFD4k3heYeVzw90="
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000000",
+      "plaintext": "{}",
+      "nonce_hex": "101112131415161718191a1b",
+      "ciphertext_b64": "ARAREhMUFRYXGBkaGzDLNAaVx9XyRShsOky0pNhE3w=="
+    },
+    {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "plaintext": "{\"text\":\"Ünïcödé ✓ 日記 🙂\"}",
+      "nonce_hex": "202122232425262728292a2b",
+      "ciphertext_b64": "ASAhIiMkJSYnKCkqKx9uds4CdZVLR8vkYAG7m6uQnX4Dhfbwyi3zqURtH8My\/hYRlVLn6JPb41sTrGOkmijvA+Ym5Q=="
+    }
+  ],
+  "tampered": {
+    "id": "6f1c2a9e-3b4d-4e5f-8a7b-1c2d3e4f5a6b",
+    "ciphertext_b64": "AQABAgMEBQYHCAkKC1+EE3Mz9kHH9wvwx7J0smGY4ZeUWZpcGWObrybGqJbx2qWkJC\/1rDd\/o7m7kcjo\/fIOuSldXgzs6i0eUc6BgOJhNewaRL2UjDb9tE+neMQ575XOWFMf84FFXS5KShA9mFD4k3heYeVzw9w="
+  }
+}

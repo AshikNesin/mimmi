@@ -1,0 +1,29 @@
+{
+  "note": "recovery_key = encode(master_key). Parsing each must give master_key back, also lower-cased, with spaces for dashes, and with O→0, I\/L→1. Each 'typo' must be reported as a typo (check fails), each 'invalid' as not a key.",
+  "cases": [
+    {
+      "master_key_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "recovery_key": "MIMI-0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-CSM7"
+    },
+    {
+      "master_key_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "recovery_key": "MIMI-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZG-NYB1"
+    },
+    {
+      "master_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "recovery_key": "MIMI-000G-40R4-0M30-E209-185G-R38E-1W81-24GK-2GAH-C5RR-34D1-P70X-3RFG-CC6W"
+    },
+    {
+      "master_key_hex": "8f3a1c5e7b2d4f6091a3c5e7f9b1d3f5a7c9e1f3b5d7f9a1c3e5f7b9d1f3a5c7",
+      "recovery_key": "MIMI-HWX1-RQKV-5N7P-14D3-RQKZ-KCEK-YPKW-KRFK-PQBZ-K8E3-WQVV-KMFK-MQ3G-REP3"
+    }
+  ],
+  "typo": [
+    "MIMI-HWX1-XQKV-5N7P-14D3-RQKZ-KCEK-YPKW-KRFK-PQBZ-K8E3-WQVV-KMFK-MQ3G-REP3"
+  ],
+  "invalid": [
+    "",
+    "MIMI-1234",
+    "hello world"
+  ]
+}

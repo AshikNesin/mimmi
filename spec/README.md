@@ -93,5 +93,5 @@ rendered as a plain link.
 ## Vectors
 
 `vectors/records.json`, `vectors/blobs.json`, `vectors/recovery.json`: see the `note` field in each file.
-`markdown/` holds sample documents and the block structure each must produce. `prompts.json` is the prompt list
+`markdown/` holds a sample document and the structure it must render as. `prompts.json` is the prompt list
 shared by both apps (prompt of the day = `prompts[dayOfYear(local date, 1-based) mod prompts.length]`).

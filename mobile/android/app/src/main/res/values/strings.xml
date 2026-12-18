@@ -152,6 +152,7 @@
     <string name="settings_wifi_only">Media on Wi‑Fi only</string>
     <string name="settings_wifi_only_summary">Text always syncs. Photos, videos and voice wait for Wi‑Fi.</string>
     <string name="settings_writing">Writing</string>
+    <string name="settings_appearance">Appearance</string>
     <string name="shown_at_top">Shown at the top</string>
     <string name="status_encrypted">Encrypted</string>
     <string name="status_offline">Offline · will sync when connected</string>

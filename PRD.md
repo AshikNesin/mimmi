@@ -35,7 +35,7 @@ backup exposes everything. And my existing entries are in Day One.
 - Multiple users or shared journals.
 - A separate key or lock per journal. All journals are protected by the one recovery key.
 - Streaks and AI features.
-- A dark theme. Both apps are light only for now.
+- A dark theme on web. The web app is light only for now; Android has light and dark.
 - Offline use of the web app. It needs the server; the phone is the offline client.
 - Video transcoding. Videos are stored and played as recorded.
 - Importing from anything other than Day One.

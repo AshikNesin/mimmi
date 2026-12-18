@@ -45,6 +45,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import groot.kit.theme.S
 import groot.mobile.ui.brand.AppIcons
+import groot.mobile.ui.brand.Brand
 import groot.mobile.ui.brand.Dims
 import groot.mobile.ui.brand.Type
 import org.commonmark.ext.gfm.strikethrough.Strikethrough
@@ -258,13 +259,16 @@ private fun CodeBlock(code: String) {
     }
 }
 
-private fun inline(node: Node, color: Color): AnnotatedString = buildAnnotatedString {
+@Composable
+private fun inline(node: Node, color: Color): AnnotatedString = inline(node, color, Brand.inlineCode)
+
+private fun inline(node: Node, color: Color, codeBackground: Color): AnnotatedString = buildAnnotatedString {
     fun walk(n: Node) {
         when (n) {
             is MdText -> append(n.literal)
             is SoftLineBreak -> append(" ")
             is HardLineBreak -> append("\n")
-            is Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = groot.mobile.ui.brand.Brand.inlineCode)) { append(n.literal) }
+            is Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground)) { append(n.literal) }
             is Emphasis -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { n.children().forEach(::walk) }
             is StrongEmphasis -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { n.children().forEach(::walk) }
             is Strikethrough -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { n.children().forEach(::walk) }

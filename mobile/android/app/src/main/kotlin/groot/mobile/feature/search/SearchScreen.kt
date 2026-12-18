@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -82,6 +83,14 @@ data class SearchQuery(val text: String = "", val journal: String? = null, val t
 
 data class SearchResult(val entry: EntrySummary, val snippet: AnnotatedString)
 
+private const val MATCH = "match"
+
+/** Paints the snippet's matches with [tint]; done at draw time so it follows the light/dark theme. */
+private fun AnnotatedString.highlighted(tint: Color): AnnotatedString = buildAnnotatedString {
+    append(this@highlighted)
+    getStringAnnotations(MATCH, 0, length).forEach { addStyle(SpanStyle(background = tint), it.start, it.end) }
+}
+
 data class SearchState(
     val query: SearchQuery = SearchQuery(),
     val results: List<SearchResult> = emptyList(),
@@ -112,7 +121,7 @@ class SearchViewModel(private val repo: DiaryRepository) : ViewModel() {
     }
 
     companion object {
-        /** A one-line snippet around the first match, matched words highlighted. */
+        /** A one-line snippet around the first match. Matched words are bold and tagged [MATCH] for [highlighted]. */
         fun snippet(text: String, words: List<String>): AnnotatedString {
             val flat = text.replace(Regex("""\s+"""), " ").trim()
             val lower = flat.lowercase()
@@ -133,7 +142,10 @@ class SearchViewModel(private val repo: DiaryRepository) : ViewModel() {
                 }
                 val offset = length
                 append(piece)
-                marks.forEach { r -> addStyle(SpanStyle(background = Brand.accentTint, fontWeight = FontWeight.SemiBold), offset + r.first, offset + r.last + 1) }
+                marks.forEach { r ->
+                    addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), offset + r.first, offset + r.last + 1)
+                    addStringAnnotation(MATCH, "", offset + r.first, offset + r.last + 1)
+                }
                 if (end < flat.length) append("…")
             }
         }
@@ -193,7 +205,8 @@ fun SearchRoute(viewModel: SearchViewModel, initialTag: String?, onBack: () -> U
                 ) {
                     Text(Formats.dateLine(r.entry.time), style = Type.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(r.entry.title.ifEmpty { stringResource(R.string.untitled) }, style = Type.listTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(r.snippet, style = Type.preview, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val tint = Brand.accentTint
+                    Text(remember(r.snippet, tint) { r.snippet.highlighted(tint) }, style = Type.preview, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -40,6 +41,8 @@ import groot.kit.settings.SettingsNote
 import groot.kit.settings.SettingsSection
 import groot.kit.settings.SettingsSwitchRow
 import groot.kit.theme.S
+import groot.kit.theme.ThemeMode
+import groot.kit.theme.ThemeModeStore
 import groot.mobile.R
 import groot.mobile.data.DiaryRepository
 import groot.mobile.data.LockTimeout
@@ -51,23 +54,27 @@ import groot.mobile.ui.brand.Brand
 import groot.mobile.ui.components.ConfirmDialog
 import groot.mobile.ui.components.GrootTopBar
 import groot.mobile.ui.makerUrl
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
-class SettingsViewModel(private val repo: DiaryRepository) : ViewModel() {
+class SettingsViewModel(private val repo: DiaryRepository, private val theme: ThemeModeStore) : ViewModel() {
     val prefs: StateFlow<Prefs> = repo.prefs.state
+    val themeMode: StateFlow<ThemeMode> = theme.themeMode.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.System)
     val sync: StateFlow<SyncStatus> = repo.sync.status
 
     fun update(f: (Prefs) -> Prefs) = repo.prefs.update(f)
     fun syncNow() = viewModelScope.launch { repo.sync.sync() }
     fun disconnect() = repo.disconnect()
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { theme.setThemeMode(mode) }
 }
 
 /**
- * Built from the kit's settings components; the kit's own screen is not used because Mimmi has no theme row
- * (light only). Server, Privacy, Writing, Sync, Disconnect (DESIGN.md §10.3).
+ * Built from the kit's settings components; the kit's own screen is not used because Mimmi's sections differ.
+ * Server, Privacy, Writing, Appearance, Sync, Disconnect (DESIGN.md §10.3).
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -84,6 +91,7 @@ fun SettingsRoute(
 ) {
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val sync by viewModel.sync.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var confirmDisconnect by remember { mutableStateOf(false) }
     var timeSheet by remember { mutableStateOf(false) }
@@ -156,6 +164,23 @@ fun SettingsRoute(
                         value = "%d:%02d".format(prefs.reminderAt / 60, prefs.reminderAt % 60),
                     )
                 }
+            }
+            SettingsSection(stringResource(R.string.settings_appearance)) {
+                SettingsChoiceRow(
+                    stringResource(groot.kit.R.string.groot_kit_theme),
+                    options = listOf(
+                        SettingsChoice(
+                            ThemeMode.System,
+                            stringResource(groot.kit.R.string.groot_kit_theme_system),
+                            stringResource(groot.kit.R.string.groot_kit_theme_system_summary),
+                        ),
+                        SettingsChoice(ThemeMode.Light, stringResource(groot.kit.R.string.groot_kit_theme_light)),
+                        SettingsChoice(ThemeMode.Dark, stringResource(groot.kit.R.string.groot_kit_theme_dark)),
+                    ),
+                    selected = themeMode,
+                    onSelect = { viewModel.setThemeMode(it) },
+                    icon = painterResource(groot.kit.R.drawable.groot_kit_ic_theme),
+                )
             }
             SettingsSection(stringResource(R.string.settings_sync)) {
                 SettingsSwitchRow(

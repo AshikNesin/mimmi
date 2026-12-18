@@ -8,14 +8,28 @@ runs:
     - name: Start Docker
       shell: bash
       run: |
+        up() { for _ in $(seq "$1"); do sudo -n docker info > /dev/null 2>&1 && return 0; sleep 1; done; return 1; }
         if ! docker info > /dev/null 2>&1; then
           if ! command -v dockerd > /dev/null; then
             sudo -n apt-get update -qq
             sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io > /dev/null
           fi
-          sudo -n systemctl start docker 2> /dev/null ||
-            { sudo -n sh -c 'nohup dockerd > /var/log/dockerd.log 2>&1 &'; }
-          for _ in $(seq 30); do sudo -n docker info > /dev/null 2>&1 && break; sleep 1; done
+          sudo -n systemctl start docker 2> /dev/null || true
+          if ! up 20; then
+            # The packaged service doesn't come up on these VMs: run dockerd directly, falling
+            # back to settings that need neither overlayfs nor iptables.
+            echo "::group::docker.service status"; sudo -n systemctl --no-pager status docker docker.socket || true
+            sudo -n journalctl -u docker --no-pager -n 40 || true; echo "::endgroup::"
+            sudo -n systemctl stop docker docker.socket 2> /dev/null || true
+            for flags in "" "--iptables=false --ip6tables=false --bridge=none" "--iptables=false --ip6tables=false --bridge=none --storage-driver=vfs"; do
+              sudo -n pkill dockerd || true; sleep 1
+              echo "Starting dockerd $flags"
+              sudo -n sh -c "nohup dockerd $flags > /tmp/dockerd.log 2>&1 &"
+              up 20 && break
+              echo "::group::dockerd $flags log"; sudo -n tail -40 /tmp/dockerd.log; echo "::endgroup::"
+            done
+          fi
           sudo -n chmod 666 /var/run/docker.sock
         fi
         docker version --format 'Docker server {{.Server.Version}}'
+        docker info --format 'storage {{.Driver}}, cgroup {{.CgroupDriver}}'

@@ -587,18 +587,19 @@ alongside, zipped with zip.js.
   Dark (the kit's `ThemeModeStore`, applied from the first frame). Light is the kit's monochrome tokens, as
   below. Dark is Mimmi's own palette in `ui/brand/`, after Day One's night look rather than the kit's true-black
   AMOLED one: a blue-black page `#0F1417`, slate cards `#171C1F`/`#222629`, `#262C30` hairlines, off-white
-  text `#E3E6E8` and `#A0A7AC` secondary text. In dark the accent is sky blue `#8ECFF2` carrying navy
-  `#00344C` (10.9:1 on the page), the tint is `#173447`, and red is `#FF8A80`. The web app has one stylesheet.
+  text `#E3E6E8` and `#A0A7AC` secondary text. The web app has one stylesheet.
 - **Base: the kit's light monochrome tokens, unchanged** (`docs/design/DESIGN.md` in the boilerplate): white
   background, black text, `#F2F2F2` cards, `#DADADA` hairlines, `#666666` secondary text, `#E0E0E0` secondary
   buttons. Spacing is `S` (2, 4, 8, 12, 16, 24, 32), corner radius 16. The web app carries the same values as
   CSS custom properties.
-- **One accent, a clear blue `#0F6FDE`,** defined in `ui/brand/`. It marks the things that create or play: the
-  + button, Done, the record button, today's ring on the calendar, the play button, and small labels such as
-  the prompt card's heading. As a fill it carries white text or icons; as text or an icon on white it is the
-  same colour (4.8:1 both ways), so there is one accent value, not two. A pale tint, `#E8F1FD`, is available
-  for a selected row or a highlighted search match. Everything else stays black, white and grey. Red
-  (`#C62828`) stays reserved for delete and disconnect.
+- **One accent: Day One's blue,** defined in `ui/brand/` as Material 3 tones of one sky-blue seed, the same
+  steps Day One's Android app uses. Light: `#00658D` (6.5:1 on white, white on it); dark: `#8ECFF2` with
+  `#00344C` on it. It marks the things that create or play: Done, the record button, today's ring on the
+  calendar, the play button, and small labels such as the prompt card's heading. The + button and the Write tile
+  use the softer container tone instead, like Day One's "New entry" button: `#C5E7FF` with `#001E2D` in light,
+  `#004C6B` with `#C5E7FF` in dark. A pale tint (`#E6F4FD` light, `#173447` dark) marks a selected row or a
+  highlighted search match. Everything else stays neutral. Red (`#C62828`, `#FF8A80` in dark) stays reserved
+  for delete and disconnect.
 - **Two type voices, both system fonts** (no bundled fonts, per the kit; no web fonts, per P8). Interface: the
   default sans. Diary content (screen titles, entry titles, entry body, the editor) uses the system serif
   (`FontFamily.Serif`; `ui-serif, Georgia, serif` on web), so what you wrote looks different from the app

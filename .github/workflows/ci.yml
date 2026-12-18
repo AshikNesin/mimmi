@@ -77,11 +77,13 @@ jobs:
           node-version: "22"
           cache: pnpm
           cache-dependency-path: mobile/pnpm-lock.yaml
-      # Robolectric downloads its android-all jar at test time, and repo1.maven.org answers
-      # shared runner IPs with HTTP 429. Google's Maven Central mirror serves the same files.
-      - name: Point Robolectric at Google's Maven Central mirror
+      # Maven Central answers shared runner IPs with HTTP 429, both for Gradle's dependencies and
+      # for the android-all jars Robolectric downloads at test time. Google's Maven Central mirror
+      # serves the same files.
+      - name: Use Google's Maven Central mirror
         run: |
-          mkdir -p "$GRADLE_USER_HOME"
+          mkdir -p "$GRADLE_USER_HOME/init.d"
+          cp .github/gradle/maven-central-mirror.gradle "$GRADLE_USER_HOME/init.d/"
           echo "robolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2" >> "$GRADLE_USER_HOME/gradle.properties"
 
       - name: Repo checks

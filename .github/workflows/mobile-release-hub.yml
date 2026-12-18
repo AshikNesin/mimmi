@@ -72,6 +72,11 @@ jobs:
           org.gradle.workers.max=2
           kotlin.incremental=false
           PROPS
+      # Maven Central answers shared runner IPs with HTTP 429; Google's mirror serves the same files.
+      - name: Use Google's Maven Central mirror
+        run: |
+          mkdir -p "$GRADLE_USER_HOME/init.d"
+          cp .github/gradle/maven-central-mirror.gradle "$GRADLE_USER_HOME/init.d/"
       - uses: ./.github/actions/android-sdk
       # Gradle (-Xmx4g), Kotlin and the test JVMs outgrow a 4 GB runner.
       - uses: ./.github/actions/swap

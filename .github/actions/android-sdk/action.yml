@@ -22,4 +22,16 @@ runs:
           rm -rf "$tmp"
         fi
         (yes || true) | "$tools/sdkmanager" --sdk_root="$sdk" --licenses > /dev/null
+        # Install what the build needs here, where a bad download is retried. Left to Gradle, the
+        # Android plugin installs them itself in one attempt, and a corrupt build-tools zip
+        # ("Archive is not a ZIP archive") fails the job. Platform: GrootSdk.COMPILE
+        # (mobile/android/build-logic/.../GrootAndroid.kt); build-tools: the Android plugin's default.
+        # Anything not listed is still installed by Gradle.
+        for attempt in 1 2 3; do
+          "$tools/sdkmanager" --sdk_root="$sdk" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null && break
+          [ "$attempt" = 3 ] && exit 1
+          echo "::warning::sdkmanager install failed (attempt $attempt); retrying"
+          rm -rf "$HOME/.android/cache" "$sdk/.temp"
+          sleep 10
+        done
         echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"

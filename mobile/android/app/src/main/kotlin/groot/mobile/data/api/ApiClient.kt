@@ -39,9 +39,14 @@ interface DiaryApi {
     fun getBlob(id: String, to: File)
 }
 
-class ApiClient(baseUrl: String, private val token: String, client: OkHttpClient = defaultClient) : DiaryApi {
-    private val base = normalizeUrl(baseUrl)
-    private val http = client
+class ApiClient internal constructor(
+    private val base: String,
+    private val token: String,
+    private val http: OkHttpClient,
+    @Suppress("UNUSED_PARAMETER") exactUrl: Unit,
+) : DiaryApi {
+    constructor(baseUrl: String, token: String, client: OkHttpClient = defaultClient) : this(normalizeUrl(baseUrl), token, client, Unit)
+
     private val b64 = Base64.getEncoder()
     private val unb64 = Base64.getDecoder()
     private val json = "application/json".toMediaType()

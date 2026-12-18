@@ -104,7 +104,8 @@ func TestAuth(t *testing.T) {
 			t.Fatal(err)
 		}
 		res.Body.Close()
-		if res.StatusCode != 200 {
+		// "/" is 404 "web app not built" when web/ has not been built into webdist; never 401.
+		if res.StatusCode != 200 && !(p == "/" && res.StatusCode == 404) {
 			t.Errorf("%s: got %d", p, res.StatusCode)
 		}
 	}

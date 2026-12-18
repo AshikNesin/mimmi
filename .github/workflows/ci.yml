@@ -113,11 +113,12 @@ jobs:
           if-no-files-found: ignore
 
   # The multi-arch server image, pushed to GHCR from main (latest) and from v* tags.
+  # GitHub-hosted: tiny-ci VMs have no Docker daemon, which buildx and QEMU need.
   image:
     name: Server image
     if: github.event_name != 'pull_request'
     needs: web-server
-    runs-on: tiny-ci
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read

@@ -113,12 +113,11 @@ jobs:
           if-no-files-found: ignore
 
   # The multi-arch server image, pushed to GHCR from main (latest) and from v* tags.
-  # GitHub-hosted: tiny-ci VMs have no Docker daemon, which buildx and QEMU need.
   image:
     name: Server image
     if: github.event_name != 'pull_request'
     needs: web-server
-    runs-on: ubuntu-latest
+    runs-on: tiny-ci
     timeout-minutes: 60
     permissions:
       contents: read
@@ -127,6 +126,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+      # tiny-ci has the docker CLI but no running daemon; an arm64 build under QEMU needs swap.
+      - uses: ./.github/actions/docker
+      - uses: ./.github/actions/swap
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

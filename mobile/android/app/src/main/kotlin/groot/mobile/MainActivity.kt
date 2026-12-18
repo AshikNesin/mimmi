@@ -1,0 +1,120 @@
+package groot.mobile
+
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import groot.kit.theme.GrootTheme
+import groot.kit.theme.ThemeMode
+import groot.mobile.feature.lock.LockScreen
+import groot.mobile.feature.lock.authenticate
+import groot.mobile.navigation.AppNavHost
+import groot.mobile.ui.brand.BrandPalette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+class MainActivity : FragmentActivity() {
+    private var locked by mutableStateOf(false)
+    private var openPrompt by mutableStateOf(false)
+    private var backgroundedAt = 0L
+    private var authenticating = false
+
+    private val container get() = (application as GrootMobileApp).container
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val prefs = container.prefs.current
+        applySecure(prefs.appLock)
+        locked = prefs.appLock && prefs.setupDone && savedInstanceState?.getBoolean(KEY_UNLOCKED) != true
+        openPrompt = intent?.getBooleanExtra(EXTRA_PROMPT, false) == true
+
+        setContent {
+            // Mimmi is light-only (DESIGN.md §3.1).
+            GrootTheme(mode = ThemeMode.Light, palette = BrandPalette) {
+                Box(Modifier.fillMaxSize()) {
+                    AppNavHost(
+                        container = container,
+                        onAppLockChange = ::applySecure,
+                        onViewKey = { allowed ->
+                            if (container.prefs.current.appLock) {
+                                authenticate(this@MainActivity, getString(R.string.key_view_title)) { ok -> if (ok) allowed() }
+                            } else {
+                                allowed()
+                            }
+                        },
+                        openPrompt = openPrompt,
+                        onPromptHandled = { openPrompt = false },
+                    )
+                    if (locked) LockScreen(onUnlock = ::unlock)
+                }
+            }
+        }
+
+        // While open, sync every 30 s so the other device's edits show up (PRD §6).
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    if (container.prefs.current.setupDone && container.vault.isSetUp) container.sync.sync()
+                    delay(FOREGROUND_SYNC_MS)
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_PROMPT, false)) openPrompt = true
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_UNLOCKED, !locked)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !authenticating) backgroundedAt = SystemClock.elapsedRealtime()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val prefs = container.prefs.current
+        if (backgroundedAt > 0 && prefs.appLock && prefs.setupDone) {
+            if (SystemClock.elapsedRealtime() - backgroundedAt >= prefs.lockTimeout.millis) locked = true
+        }
+        backgroundedAt = 0
+    }
+
+    private fun unlock() {
+        if (authenticating) return
+        authenticating = true
+        authenticate(this, getString(R.string.unlock_title)) { ok ->
+            authenticating = false
+            if (ok) locked = false
+        }
+    }
+
+    /** FLAG_SECURE keeps entries out of the recents thumbnail and screenshots while app lock is on (P5). */
+    private fun applySecure(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    companion object {
+        const val EXTRA_PROMPT = "io.nesin.mimmi.PROMPT"
+        private const val KEY_UNLOCKED = "unlocked"
+        private const val FOREGROUND_SYNC_MS = 30_000L
+    }
+}

@@ -242,11 +242,11 @@ private fun PlusButton(onClick: () -> Unit) {
         Modifier
             .size(Dims.fab)
             .clip(CircleShape)
-            .background(Brand.accent)
+            .background(Brand.accentContainer)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Icon(AppIcons.plus, null, tint = Brand.onAccent) }
+    ) { Icon(AppIcons.plus, null, tint = Brand.onAccentContainer) }
 }
 
 @Composable
@@ -288,7 +288,7 @@ private fun NewEntrySheet(
 ) {
     MimmiSheet(onDismiss) {
         Row(Modifier.fillMaxWidth().padding(horizontal = S.lg), horizontalArrangement = Arrangement.spacedBy(S.sm)) {
-            Tile(stringResource(R.string.write), AppIcons.pen, Brand.accent, Brand.onAccent, Modifier.weight(1f)) { onDismiss(); onWrite() }
+            Tile(stringResource(R.string.write), AppIcons.pen, Brand.accentContainer, Brand.onAccentContainer, Modifier.weight(1f)) { onDismiss(); onWrite() }
             Tile(stringResource(R.string.voice_note), AppIcons.mic, null, null, Modifier.weight(1f)) { onDismiss(); onVoice() }
             Tile(stringResource(R.string.photo), AppIcons.image, null, null, Modifier.weight(1f)) { onDismiss(); onPhoto() }
             Tile(stringResource(R.string.video), AppIcons.video, null, null, Modifier.weight(1f)) { onDismiss(); onVideo() }

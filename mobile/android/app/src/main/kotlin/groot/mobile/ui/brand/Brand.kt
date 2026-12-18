@@ -51,12 +51,19 @@ val BrandPalette: GrootPalette = GrootPalette(
     ),
 )
 
-/** Brand colours for one mode. Read them through [Brand], which picks the mode from the current theme. */
+/**
+ * Brand colours for one mode. Read them through [Brand], which picks the mode from the current theme.
+ * The blues are Day One's: one sky-blue seed expanded into Material 3 tones (T10–T95), the same steps Day One's
+ * Android app uses, so the accent reads as a journal app rather than a default link blue.
+ */
 @Immutable
 class BrandColors(
-    /** The one accent: the + button, Done, record, play, today's ring, small labels. */
+    /** The one accent: Done, record, play, today's ring, small labels, selected controls. */
     val accent: Color,
     val onAccent: Color,
+    /** The + button and the Write tile: a softer fill than [accent], like Day One's "New entry" button. */
+    val accentContainer: Color,
+    val onAccentContainer: Color,
     /** A selected row or a highlighted search match. */
     val accentTint: Color,
     /** Reserved for delete and disconnect. */
@@ -66,18 +73,24 @@ class BrandColors(
 )
 
 private val LightBrand = BrandColors(
-    // 4.8:1 on white both ways.
-    accent = Color(0xFF0F6FDE),
+    // Day One blue T40: 6.5:1 on white both ways.
+    accent = Color(0xFF00658D),
     onAccent = Color(0xFFFFFFFF),
-    accentTint = Color(0xFFE8F1FD),
+    // T90 with T10 on it: 13.3:1.
+    accentContainer = Color(0xFFC5E7FF),
+    onAccentContainer = Color(0xFF001E2D),
+    accentTint = Color(0xFFE6F4FD),
     danger = Color(0xFFC62828),
     inlineCode = Color(0x14000000),
 )
 
 private val DarkBrand = BrandColors(
-    // Day One's sky blue: 10.9:1 on the page; navy text on it is 7.7:1.
+    // Day One blue T80: 10.9:1 on the page; T20 on it is 7.7:1.
     accent = Color(0xFF8ECFF2),
     onAccent = Color(0xFF00344C),
+    // T30 with T90 on it: 7.2:1. Day One's dark "New entry" button.
+    accentContainer = Color(0xFF004C6B),
+    onAccentContainer = Color(0xFFC5E7FF),
     accentTint = Color(0xFF173447),
     danger = Color(0xFFFF8A80),
     inlineCode = Color(0x1FFFFFFF),
@@ -90,6 +103,8 @@ object Brand {
 
     val accent: Color @Composable @ReadOnlyComposable get() = current.accent
     val onAccent: Color @Composable @ReadOnlyComposable get() = current.onAccent
+    val accentContainer: Color @Composable @ReadOnlyComposable get() = current.accentContainer
+    val onAccentContainer: Color @Composable @ReadOnlyComposable get() = current.onAccentContainer
     val accentTint: Color @Composable @ReadOnlyComposable get() = current.accentTint
     val danger: Color @Composable @ReadOnlyComposable get() = current.danger
     val inlineCode: Color @Composable @ReadOnlyComposable get() = current.inlineCode

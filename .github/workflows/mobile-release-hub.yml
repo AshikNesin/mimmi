@@ -54,7 +54,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./mobile/.github/actions/setup-android
+      # Same as ./mobile/.github/actions/setup-android, but the Gradle cache is read-only: CI's
+      # Android job already saves it from main, and saving it again after a release build lost
+      # the 4 GB tiny-ci runner after the APK had been uploaded.
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: CI Gradle properties
+        run: |
+          mkdir -p ~/.gradle
+          cat >> ~/.gradle/gradle.properties <<'PROPS'
+          org.gradle.daemon=false
+          org.gradle.workers.max=2
+          kotlin.incremental=false
+          PROPS
+      # Maven Central answers shared runner IPs with HTTP 429; Google's mirror serves the same files.
+      - name: Use Google's Maven Central mirror
+        run: |
+          mkdir -p "$GRADLE_USER_HOME/init.d"
+          cp .github/gradle/maven-central-mirror.gradle "$GRADLE_USER_HOME/init.d/"
       - uses: ./.github/actions/android-sdk
       # Gradle (-Xmx4g), Kotlin and the test JVMs outgrow a 4 GB runner.
       - uses: ./.github/actions/swap

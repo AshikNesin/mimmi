@@ -178,7 +178,7 @@ fun MainShell(
                         MediaRoute(vm, thumb, onOpenEntry)
                     }
                     Tab.Settings -> {
-                        val vm: SettingsViewModel = viewModel(factory = factory { SettingsViewModel(repo) })
+                        val vm: SettingsViewModel = viewModel(factory = factory { SettingsViewModel(repo, container.themeMode) })
                         SettingsRoute(vm, container.buildInfo, onKey, onJournals, onTags, onTemplates, onAbout, onDisconnected, onAppLockChange)
                     }
                 }

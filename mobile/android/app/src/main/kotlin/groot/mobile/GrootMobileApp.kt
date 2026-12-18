@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import groot.kit.buildinfo.BuildInfo
 import groot.kit.log.Log
+import groot.kit.theme.ThemeModeStore
 import groot.mobile.data.AppPrefs
 import groot.mobile.data.DiaryRepository
 import groot.mobile.data.crypto.KeystoreKeyStorage
@@ -38,6 +39,7 @@ class AppContainer(context: Context) {
     private val root: File = appContext.filesDir
 
     val prefs: AppPrefs = AppPrefs.create(appContext)
+    val themeMode: ThemeModeStore = ThemeModeStore.create(appContext)
     val vault = Vault(KeystoreKeyStorage(File(root, "master.key")))
     val store = DiaryStore(DiaryDb(appContext))
     val files = MediaFiles(root)

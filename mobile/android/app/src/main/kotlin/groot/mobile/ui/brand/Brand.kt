@@ -1,34 +1,100 @@
 package groot.mobile.ui.brand
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import groot.kit.theme.GrootTheme
 import groot.kit.tokens.GrootColors
 import groot.kit.tokens.GrootPalette
 
 /*
  * Mimmi's brand (DESIGN.md §10.1). This folder is the one place in app code where colour literals and raw
- * sizes are allowed (`check:tokens`). The kit's light monochrome tokens are used unchanged; Mimmi adds one
- * accent, a pale tint, the eight journal colours, the reading type and a few fixed sizes.
+ * sizes are allowed (`check:tokens`). Light mode uses the kit's monochrome tokens unchanged; dark mode has its
+ * own palette. Mimmi adds one accent, a pale tint, the eight journal colours, the reading type and a few fixed sizes.
  */
 
-/** Light only: both modes get the light tokens, so a dark system setting changes nothing (PRD §3). */
-val BrandPalette: GrootPalette = GrootPalette(light = GrootColors.Light, dark = GrootColors.Light)
+/**
+ * Light keeps the kit's monochrome tokens. Dark is Mimmi's own: a blue-black page with slate cards and soft
+ * off-white text, after Day One's night look, rather than the kit's true-black AMOLED palette (DESIGN.md §10.1).
+ */
+val BrandPalette: GrootPalette = GrootPalette(
+    light = GrootColors.Light,
+    dark = GrootColors(
+        primary = Color(0xFFE3E6E8),
+        onPrimary = Color(0xFF0F1417),
+        primaryContainer = Color(0xFF262E33),
+        onPrimaryContainer = Color(0xFFE3E6E8),
+        secondary = Color(0xFFA0A7AC),
+        onSecondary = Color(0xFF0F1417),
+        secondaryContainer = Color(0xFF262E33),
+        onSecondaryContainer = Color(0xFFE3E6E8),
+        background = Color(0xFF0F1417),
+        onBackground = Color(0xFFE3E6E8),
+        surface = Color(0xFF0F1417),
+        onSurface = Color(0xFFE3E6E8),
+        surfaceVariant = Color(0xFF222629),
+        onSurfaceVariant = Color(0xFFA0A7AC),
+        surfaceContainerLow = Color(0xFF171C1F),
+        surfaceContainer = Color(0xFF1B2023),
+        surfaceContainerHigh = Color(0xFF262E33),
+        cardSurface = Color(0xFF171C1F),
+        outline = Color(0xFF5C646A),
+        outlineVariant = Color(0xFF262C30),
+        error = Color(0xFFFF8A80),
+        onError = Color(0xFF0F1417),
+    ),
+)
+
+/** Brand colours for one mode. Read them through [Brand], which picks the mode from the current theme. */
+@Immutable
+class BrandColors(
+    /** The one accent: the + button, Done, record, play, today's ring, small labels. */
+    val accent: Color,
+    val onAccent: Color,
+    /** A selected row or a highlighted search match. */
+    val accentTint: Color,
+    /** Reserved for delete and disconnect. */
+    val danger: Color,
+    /** Behind inline code in running text. */
+    val inlineCode: Color,
+)
+
+private val LightBrand = BrandColors(
+    // 4.8:1 on white both ways.
+    accent = Color(0xFF0F6FDE),
+    onAccent = Color(0xFFFFFFFF),
+    accentTint = Color(0xFFE8F1FD),
+    danger = Color(0xFFC62828),
+    inlineCode = Color(0x14000000),
+)
+
+private val DarkBrand = BrandColors(
+    // Day One's sky blue: 10.9:1 on the page; navy text on it is 7.7:1.
+    accent = Color(0xFF8ECFF2),
+    onAccent = Color(0xFF00344C),
+    accentTint = Color(0xFF173447),
+    danger = Color(0xFFFF8A80),
+    inlineCode = Color(0x1FFFFFFF),
+)
 
 object Brand {
-    /** The one accent: the + button, Done, record, play, today's ring, small labels. 4.8:1 on white both ways. */
-    val accent = Color(0xFF0F6FDE)
-    val onAccent = Color(0xFFFFFFFF)
-    /** A selected row or a highlighted search match. */
-    val accentTint = Color(0xFFE8F1FD)
-    /** Reserved for delete and disconnect. */
-    val danger = Color(0xFFC62828)
-    /** Behind inline code in running text. */
-    val inlineCode = Color(0x14000000)
-    /** Scrim behind the photo viewer. */
+    private val current: BrandColors
+        @Composable @ReadOnlyComposable
+        get() = if (GrootTheme.isDark) DarkBrand else LightBrand
+
+    val accent: Color @Composable @ReadOnlyComposable get() = current.accent
+    val onAccent: Color @Composable @ReadOnlyComposable get() = current.onAccent
+    val accentTint: Color @Composable @ReadOnlyComposable get() = current.accentTint
+    val danger: Color @Composable @ReadOnlyComposable get() = current.danger
+    val inlineCode: Color @Composable @ReadOnlyComposable get() = current.inlineCode
+
+    /** Scrim behind the photo viewer; the same in both modes. */
     val viewerBackground = Color(0xFF000000)
     val onViewer = Color(0xFFFFFFFF)
 

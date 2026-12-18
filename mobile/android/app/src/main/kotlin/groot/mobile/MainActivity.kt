@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,13 +18,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import groot.kit.theme.GrootTheme
-import groot.kit.theme.ThemeMode
 import groot.mobile.feature.lock.LockScreen
 import groot.mobile.feature.lock.authenticate
 import groot.mobile.navigation.AppNavHost
 import groot.mobile.ui.brand.BrandPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -40,10 +41,12 @@ class MainActivity : FragmentActivity() {
         applySecure(prefs.appLock)
         locked = prefs.appLock && prefs.setupDone && savedInstanceState?.getBoolean(KEY_UNLOCKED) != true
         openPrompt = intent?.getBooleanExtra(EXTRA_PROMPT, false) == true
+        // One small DataStore read so the first frame is already in the saved mode (docs/guides/android.md).
+        val initialTheme = runBlocking { container.themeMode.current() }
 
         setContent {
-            // Mimmi is light-only (DESIGN.md §3.1).
-            GrootTheme(mode = ThemeMode.Light, palette = BrandPalette) {
+            val themeMode by container.themeMode.themeMode.collectAsState(initialTheme)
+            GrootTheme(mode = themeMode, palette = BrandPalette) {
                 Box(Modifier.fillMaxSize()) {
                     AppNavHost(
                         container = container,

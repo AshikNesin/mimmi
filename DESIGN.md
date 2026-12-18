@@ -583,8 +583,12 @@ alongside, zipped with zip.js.
 
 ### 10.1 Look (both apps)
 
-- **Light only.** The Android app pins the kit theme to light and shows no theme setting; the web app has one
-  stylesheet. The kit's dark tokens stay untouched, so adding dark later is a switch, not a redesign.
+- **Light and dark on Android, light on web.** Settings → Appearance → Theme offers System default, Light and
+  Dark (the kit's `ThemeModeStore`, applied from the first frame). Light is the kit's monochrome tokens, as
+  below. Dark is Mimmi's own palette in `ui/brand/`, after Day One's night look rather than the kit's true-black
+  AMOLED one: a blue-black page `#0F1417`, slate cards `#171C1F`/`#222629`, `#262C30` hairlines, off-white
+  text `#E3E6E8` and `#A0A7AC` secondary text. In dark the accent is sky blue `#8ECFF2` carrying navy
+  `#00344C` (10.9:1 on the page), the tint is `#173447`, and red is `#FF8A80`. The web app has one stylesheet.
 - **Base: the kit's light monochrome tokens, unchanged** (`docs/design/DESIGN.md` in the boilerplate): white
   background, black text, `#F2F2F2` cards, `#DADADA` hairlines, `#666666` secondary text, `#E0E0E0` secondary
   buttons. Spacing is `S` (2, 4, 8, 12, 16, 24, 32), corner radius 16. The web app carries the same values as
@@ -663,7 +667,7 @@ width). This is decided from the window width in app code, with no adaptive-layo
 | Journals | `journals` | Journals with colour, name and count; drag to reorder; add; a row menu with Rename, Colour and Delete. Delete opens a sheet: move the entries to another journal, or delete them too. |
 | Tags | `tags` | Tags with counts; tap to filter the journal; Rename and Delete in a row menu. |
 | Templates | `templates`, `template/{id}` | List with reorder; the template editor is the entry editor plus a name field. |
-| Settings | `settings` | Built from the kit's settings components. Server (address, last sync, waiting to upload), Privacy (encryption key, app lock), Writing (Journals, Tags, Templates, daily reminder and its time), Sync (Wi-Fi only), Disconnect this device (red, confirms). No theme row. |
+| Settings | `settings` | Built from the kit's settings components. Server (address, last sync, waiting to upload), Privacy (encryption key, app lock), Writing (Journals, Tags, Templates, daily reminder and its time), Appearance (theme: System default, Light, Dark), Sync (Wi-Fi only), Disconnect this device (red, confirms). |
 | Lock | (overlay) | Shown over everything when app lock is on and the app returns from the background. |
 
 ### 10.4 Web layout
@@ -736,4 +740,4 @@ Tablet two-pane layout if it slips from v1; resumable uploads for very large vid
 playback; a QR code for moving the key to a new device; key rotation (the `0x01` version byte leaves room);
 rollback protection with a signed manifest; a separate lock or key per journal; hiding a journal from "All
 entries"; custom prompts; import on Android; voice recording on web; a dark
-theme; GPS coordinates and a map; offline web app.
+theme on web; GPS coordinates and a map; offline web app.

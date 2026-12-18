@@ -107,3 +107,12 @@ jobs:
             -F channel=direct -F "versionCode=$VERSION_CODE" -F "versionName=$VERSION_NAME" -F "notes=$NOTES" \
             "$RELEASE_HUB_URL/api/apps/$RELEASE_HUB_SLUG/android/releases"
           rm -f "$RELEASE_STORE_FILE"
+
+      # The post-job Gradle cache save ran out of memory on a 4 GB runner with the Kotlin and
+      # Gradle daemons still holding it, and the runner dropped after a successful publish.
+      - name: Stop the Gradle and Kotlin daemons
+        if: always()
+        working-directory: mobile/android
+        run: |
+          ./gradlew --stop || true
+          pkill -f KotlinCompileDaemon || true

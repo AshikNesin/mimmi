@@ -113,12 +113,14 @@ jobs:
           if-no-files-found: ignore
 
   # The multi-arch server image, pushed to GHCR from main (latest) and from v* tags.
+  # tiny-ci jobs have no Docker engine, so server/build-image.sh assembles the image with crane:
+  # the same layers as server/Dockerfile, on the same distroless base.
   image:
     name: Server image
     if: github.event_name != 'pull_request'
     needs: web-server
     runs-on: tiny-ci
-    timeout-minutes: 60
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -126,31 +128,34 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - uses: ./.github/actions/swap
+      - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Image tags
-        id: tags
+          package_json_file: web/package.json
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Build the web app into server/webdist
+        working-directory: web
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Install crane
         run: |
-          IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mimmi-server
-          {
-            echo "list<<EOF"
-            echo "$IMAGE:sha-${GITHUB_SHA::7}"
-            if [ "$GITHUB_REF" = "refs/heads/main" ]; then echo "$IMAGE:latest"; fi
-            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "$IMAGE:${GITHUB_REF_NAME#v}"; fi
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: server/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.tags.outputs.list }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          go install github.com/google/go-containerregistry/cmd/crane@v0.20.6
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Build and push
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$REGISTRY_TOKEN" | crane auth login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tags=("sha-${GITHUB_SHA::7}")
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then tags+=(latest); fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tags+=("${GITHUB_REF_NAME#v}"); fi
+          SOURCE_URL="https://github.com/$GITHUB_REPOSITORY" \
+            server/build-image.sh "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mimmi-server" "${tags[@]}"

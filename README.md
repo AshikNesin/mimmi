@@ -69,6 +69,12 @@ To build the server image locally (the build context is the repository root):
 docker build -f server/Dockerfile -t mimmi-server .
 ```
 
+CI has no Docker engine, so it builds the same image with `server/build-image.sh` (Go and [crane](https://github.com/google/go-containerregistry/tree/main/cmd/crane), no Docker):
+
+```bash
+server/build-image.sh ghcr.io/ashiknesin/mimmi-server dev
+```
+
 ### Cross-client tests
 
 `spec/vectors/` holds encrypted records, blobs and recovery keys written by the Android code. The web tests (`web/src/crypto/crypto.test.ts`) and the Android `VectorsTest` both decrypt them, so a format change on either side fails CI. To regenerate them after an intended format change, run the Android tests with `MIMMI_WRITE_VECTORS=1`.

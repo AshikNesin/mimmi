@@ -75,6 +75,15 @@ docker build -f server/Dockerfile -t mimmi-server .
 
 `LiveServerTest` (Android) runs against a real server when `MIMMI_E2E_URL`, `MIMMI_E2E_TOKEN` and `MIMMI_E2E_KEY` are set, and is skipped otherwise.
 
-## CI
+## CI and releases
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the web tests and build, the server tests (with and without the embedded web app), the Android checks, lint, unit tests and APK builds, and builds the server image for amd64 and arm64. It pushes the image to GHCR on `main` (`latest`) and on `v*` tags.
+Workflows run on the self-hosted `tiny-ci` runners.
+
+- [`ci.yml`](.github/workflows/ci.yml) runs on pull requests and on `main`:
+  - the server tests (with and without the embedded web app), the web tests, and the web build;
+  - the Android repo checks, lint, unit tests, and the debug APK.
+
+  On `main` and on `v*` tags it also builds the server image for amd64 and arm64 and pushes it to `ghcr.io/ashiknesin/mimmi-server` (`latest` from `main`, the version from a tag).
+- [`mobile-release-hub.yml`](.github/workflows/mobile-release-hub.yml) builds the signed release APK and publishes it to the release hub's direct channel. It signs in with the job's GitHub OIDC token, so the repo stores no secret.
+  - One-time setup is in the comment at the top of the workflow: register the app, add the keyless grant, and set the `RELEASE_HUB_URL` repo variable.
+  - To release, bump `VERSION_CODE` in `mobile/android/version.properties` and merge to `main`. You can also run it by hand from the Actions tab.

@@ -1,128 +1,156 @@
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
     tags: ["v*"]
-  pull_request:
   workflow_dispatch:
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Runs on the self-hosted tiny-ci pool: small VMs (4 GB, no swap, no Android SDK, no Node),
+# so each job adds swap and installs what it needs. The pool runs two jobs at a time,
+# so the web app and the server share one job.
 jobs:
-  web:
-    name: Web app
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
+  web-server:
+    name: Web and server
+    runs-on: tiny-ci
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/swap
+      - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
         with:
           package_json_file: web/package.json
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version: "22"
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test
-      - run: pnpm build
-      - uses: actions/upload-artifact@v5
-        with:
-          name: webdist
-          path: server/webdist
-          retention-days: 3
-
-  server:
-    name: Server
-    runs-on: ubuntu-latest
-    needs: web
-    defaults:
-      run:
-        working-directory: server
-    steps:
-      - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - name: Test without the web app
+
+      - name: Server tests (no web app built)
+        working-directory: server
         run: go test ./...
-      - uses: actions/download-artifact@v5
-        with:
-          name: webdist
-          path: server/webdist
-      - name: Test with the web app embedded
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Web tests (crypto vectors, sync, markdown, Day One import)
+        working-directory: web
+        run: pnpm test
+      - name: Build the web app into server/webdist
+        working-directory: web
+        run: pnpm build
+      - name: Server vet and tests (web app embedded)
+        working-directory: server
         run: go vet ./... && go test -race ./...
 
   android:
-    name: Android app
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: mobile
+    name: Android
+    runs-on: tiny-ci
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0 # check:kit-edits compares against the groot sync baseline
+          persist-credentials: false
       - uses: ./mobile/.github/actions/setup-android
-      - uses: pnpm/action-setup@v4
+      - uses: ./.github/actions/android-sdk
+      # Gradle (-Xmx4g), Kotlin and the test JVMs outgrow a 4 GB runner.
+      - uses: ./.github/actions/swap
+      - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
         with:
           package_json_file: mobile/package.json
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version: "22"
           cache: pnpm
           cache-dependency-path: mobile/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - name: Checks, lint and unit tests (includes the shared crypto vectors)
-        run: pnpm check
-      - name: Build APKs
-        working-directory: mobile/android
-        run: ./gradlew assembleDebug assembleRelease --console=plain
-      - uses: actions/upload-artifact@v5
-        with:
-          name: mimmi-android
-          path: mobile/android/app/build/outputs/apk/**/*.apk
-          retention-days: 14
+      # Robolectric downloads its android-all jar at test time, and repo1.maven.org answers
+      # shared runner IPs with HTTP 429. Google's Maven Central mirror serves the same files.
+      - name: Point Robolectric at Google's Maven Central mirror
+        run: |
+          mkdir -p "$GRADLE_USER_HOME"
+          echo "robolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2" >> "$GRADLE_USER_HOME/gradle.properties"
 
+      - name: Repo checks
+        working-directory: mobile
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm check:boundaries
+          pnpm check:tokens
+          pnpm check:doc-refs
+          pnpm check:kit-edits
+          pnpm test:groot
+      - name: Lint and unit tests (crypto vectors, sync, markdown)
+        working-directory: mobile/android
+        run: ./gradlew lintDebug testDebugUnitTest --console=plain
+      - name: Debug APK
+        working-directory: mobile/android
+        run: ./gradlew :app:assembleDebug --console=plain
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: mimmi-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: android-reports
+          path: mobile/android/*/build/reports/
+          if-no-files-found: ignore
+
+  # The multi-arch server image, pushed to GHCR from main (latest) and from v* tags.
   image:
     name: Server image
-    runs-on: ubuntu-latest
-    needs: [web, server]
+    if: github.event_name != 'pull_request'
+    needs: web-server
+    runs-on: tiny-ci
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        if: github.event_name != 'pull_request'
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/ashiknesin/mimmi-server
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
-            type=sha,format=short
-      - uses: docker/build-push-action@v6
+      - name: Image tags
+        id: tags
+        run: |
+          IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mimmi-server
+          {
+            echo "list<<EOF"
+            echo "$IMAGE:sha-${GITHUB_SHA::7}"
+            if [ "$GITHUB_REF" = "refs/heads/main" ]; then echo "$IMAGE:latest"; fi
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "$IMAGE:${GITHUB_REF_NAME#v}"; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: server/Dockerfile
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

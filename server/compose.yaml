@@ -1,0 +1,42 @@
+# One Portainer stack (DESIGN.md §5). Set TS_AUTHKEY and MIMMI_TOKEN as stack environment variables.
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: mimmi                          # becomes mimmi.<tailnet>.ts.net
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY}              # used once, to join
+      TS_EXTRA_ARGS: --advertise-tags=tag:mimmi
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - mimmi-tailscale:/var/lib/tailscale   # keeps the machine signed in across restarts
+    configs:
+      - source: serve
+        target: /config/serve.json
+
+  mimmi:
+    image: ghcr.io/ashiknesin/mimmi-server:latest
+    restart: unless-stopped
+    network_mode: service:tailscale          # shares the sidecar's network; no ports published
+    depends_on: [tailscale]
+    user: "1026:100"                         # a NAS user that owns the data folder
+    environment:
+      MIMMI_TOKEN: ${MIMMI_TOKEN}
+    volumes:
+      - /volume1/docker/mimmi:/data
+
+volumes:
+  mimmi-tailscale:
+
+configs:
+  serve:
+    content: |
+      {
+        "TCP": { "443": { "HTTPS": true } },
+        "Web": {
+          "$${TS_CERT_DOMAIN}:443": {
+            "Handlers": { "/": { "Proxy": "http://127.0.0.1:8484" } }
+          }
+        }
+      }

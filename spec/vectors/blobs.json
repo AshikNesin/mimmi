@@ -1,0 +1,41 @@
+{
+  "note": "Tink AES256_GCM_HKDF_1MB streaming, aad = 'blob'+blob_id. plaintext[i] = i mod 251. Each file must decrypt to plaintext of that size and hash; flipping any byte, or truncating, must fail.",
+  "key_b64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "cases": [
+    {
+      "blob_id": "b10b0000-0000-4000-8000-000000000000",
+      "size": 0,
+      "plaintext_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "file": "blob-0.bin",
+      "ciphertext_size": 56
+    },
+    {
+      "blob_id": "b10b0000-0000-4000-8000-000000000001",
+      "size": 1,
+      "plaintext_sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+      "file": "blob-1.bin",
+      "ciphertext_size": 57
+    },
+    {
+      "blob_id": "b10b0000-0000-4000-8000-000000001000",
+      "size": 1000,
+      "plaintext_sha256": "4e4c294b331f7a2099a379bec34b9f9fc03dc46ab465d998f4d683da53487e6d",
+      "file": "blob-1000.bin",
+      "ciphertext_size": 1056
+    },
+    {
+      "blob_id": "b10b0000-0000-4000-8000-000001048520",
+      "size": 1048520,
+      "plaintext_sha256": "c1d229c473a1b2dc6f785f4e20919bd921a161c53a45d1af65b9cd0c5fb245a6",
+      "file": "blob-1048520.bin",
+      "ciphertext_size": 1048576
+    },
+    {
+      "blob_id": "b10b0000-0000-4000-8000-000001048521",
+      "size": 1048521,
+      "plaintext_sha256": "ede29c24f5b1c799ee3fb2bd2522bca23e2c21b928eb7ff19d4a3c97129599e7",
+      "file": "blob-1048521.bin",
+      "ciphertext_size": 1048593
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+package groot.mobile
+
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import groot.kit.buildinfo.BuildInfo
+import groot.kit.log.Log
+import groot.mobile.data.AppPrefs
+import groot.mobile.data.DiaryRepository
+import groot.mobile.data.crypto.KeystoreKeyStorage
+import groot.mobile.data.crypto.Vault
+import groot.mobile.data.db.DiaryDb
+import groot.mobile.data.db.DiaryStore
+import groot.mobile.data.markdown.Prompts
+import groot.mobile.data.media.MediaFiles
+import groot.mobile.data.media.MediaImporter
+import groot.mobile.data.media.VoiceRecorder
+import groot.mobile.data.sync.SyncEngine
+import groot.mobile.data.sync.SyncScheduler
+import java.io.File
+
+class GrootMobileApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        Log.enabled = BuildConfig.DEBUG
+        container = AppContainer(this)
+        if (container.prefs.current.setupDone) SyncScheduler.schedulePeriodic(this)
+    }
+}
+
+/** Manual dependency wiring; no DI framework (RFC 0001 §3). */
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+    private val root: File = appContext.filesDir
+
+    val prefs: AppPrefs = AppPrefs.create(appContext)
+    val vault = Vault(KeystoreKeyStorage(File(root, "master.key")))
+    val store = DiaryStore(DiaryDb(appContext))
+    val files = MediaFiles(root)
+    val prompts: Prompts by lazy { Prompts.load(appContext) }
+    val recorder: VoiceRecorder by lazy { VoiceRecorder(appContext) }
+
+    val sync: SyncEngine = SyncEngine(
+        store = store,
+        cipher = { if (vault.isSetUp) vault.records() else null },
+        api = { repository.api() },
+        files = files,
+        mediaAllowed = { !prefs.current.wifiOnly || unmetered() },
+    )
+
+    val repository: DiaryRepository = DiaryRepository(
+        store = store,
+        vault = vault,
+        prefs = prefs,
+        files = files,
+        importer = MediaImporter(appContext, files),
+        sync = sync,
+        onChanged = {
+            sync.refreshPending()
+            if (prefs.current.setupDone) SyncScheduler.syncSoon(appContext)
+        },
+    )
+
+    /** Lazy: the kit reads nothing but the theme key at startup. */
+    val buildInfo: BuildInfo by lazy { BuildInfo.from(appContext, commit = BuildConfig.GIT_COMMIT) }
+
+    private fun unmetered(): Boolean {
+        val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+}

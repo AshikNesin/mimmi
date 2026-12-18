@@ -1,0 +1,7 @@
+**/node_modules
+**/build
+**/.gradle
+mobile
+server/webdist/*
+!server/webdist/.keep
+*.tsbuildinfo

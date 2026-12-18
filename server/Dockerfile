@@ -16,10 +16,12 @@ COPY server/go.mod server/go.sum ./
 RUN go mod download
 COPY server/ ./
 COPY --from=web /src/server/webdist ./webdist
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /mimmi-server .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /mimmi-server . && mkdir /data
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=server /mimmi-server /mimmi-server
+# An empty /data owned by nonroot, so a fresh named volume is writable too.
+COPY --from=server --chown=65532:65532 /data /data
 USER nonroot
 ENV MIMMI_DATA_DIR=/data MIMMI_ADDR=127.0.0.1:8484
 VOLUME /data

@@ -2,3 +2,4 @@ node_modules/
 # Built by `pnpm build` in web/ and embedded into the server binary.
 server/webdist/*
 !server/webdist/.keep
+*.tsbuildinfo

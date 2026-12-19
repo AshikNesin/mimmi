@@ -158,7 +158,7 @@ class SearchViewModel(private val repo: DiaryRepository) : ViewModel() {
 fun SearchRoute(viewModel: SearchViewModel, initialTag: String?, onBack: () -> Unit, onOpenEntry: (String) -> Unit, onManageTags: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // The filters come straight from the query; the results (state) lag behind it by the debounce.
-    val q by viewModel.query.collectAsStateWithLifecycle()
+    val q = viewModel.query.collectAsStateWithLifecycle().value
     // The field owns its text. Driving it from the debounced, off-thread state reset it on every
     // keystroke, so typing seemed to do nothing.
     var text by rememberSaveable { mutableStateOf(viewModel.query.value.text) }

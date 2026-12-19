@@ -59,8 +59,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +71,7 @@ import groot.mobile.R
 import groot.mobile.data.model.Attachment
 import groot.mobile.data.model.MediaKind
 import groot.mobile.data.model.newId
+import groot.mobile.feature.share.SharedContent
 import groot.mobile.ui.brand.AppIcons
 import groot.mobile.ui.brand.Brand
 import groot.mobile.ui.brand.Dims
@@ -107,6 +110,8 @@ fun EditorRoute(
     onRecordingConsumed: () -> Unit,
     onRecordVoice: () -> Unit,
     onClose: () -> Unit,
+    shared: SharedContent? = null,
+    onSharedConsumed: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -154,6 +159,16 @@ fun EditorRoute(
         if (recording != null && state.loaded) {
             viewModel.addMedia(null, recording, MediaKind.Voice, "audio/mp4")
             onRecordingConsumed()
+        }
+    }
+    LaunchedEffect(shared, state.loaded) {
+        if (shared != null && state.loaded) {
+            shared.text?.let { t -> viewModel.onText(TextFieldValue(t, TextRange(t.length))) }
+            shared.media.forEach { uri ->
+                val type = context.contentResolver.getType(uri).orEmpty()
+                viewModel.addMedia(uri, null, if (type.startsWith("video")) MediaKind.Video else MediaKind.Photo)
+            }
+            onSharedConsumed()
         }
     }
     LaunchedEffect(state.closed) { if (state.closed) onClose() }

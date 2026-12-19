@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -156,7 +157,15 @@ class SearchViewModel(private val repo: DiaryRepository) : ViewModel() {
 @Composable
 fun SearchRoute(viewModel: SearchViewModel, initialTag: String?, onBack: () -> Unit, onOpenEntry: (String) -> Unit, onManageTags: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val q = state.query
+    // The filters come straight from the query; the results (state) lag behind it by the debounce.
+    val q by viewModel.query.collectAsStateWithLifecycle()
+    // The field owns its text. Driving it from the debounced, off-thread state reset it on every
+    // keystroke, so typing seemed to do nothing.
+    var text by rememberSaveable { mutableStateOf(viewModel.query.value.text) }
+    fun setText(v: String) {
+        text = v
+        viewModel.update { it.copy(text = v) }
+    }
     val focus = remember { FocusRequester() }
     var journalSheet by remember { mutableStateOf(false) }
     var tagSheet by remember { mutableStateOf(false) }
@@ -169,12 +178,12 @@ fun SearchRoute(viewModel: SearchViewModel, initialTag: String?, onBack: () -> U
         Row(Modifier.padding(end = S.lg, top = S.xs), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(AppIcons.back, stringResource(R.string.navigate_up)) }
             OutlinedTextField(
-                value = q.text,
-                onValueChange = { v -> viewModel.update { it.copy(text = v) } },
+                value = text,
+                onValueChange = ::setText,
                 placeholder = { Text(stringResource(R.string.search_hint)) },
                 singleLine = true,
                 leadingIcon = { Icon(AppIcons.search, null) },
-                trailingIcon = if (q.text.isNotEmpty()) ({ IconButton(onClick = { viewModel.update { it.copy(text = "") } }) { Icon(AppIcons.close, stringResource(R.string.clear)) } }) else null,
+                trailingIcon = if (text.isNotEmpty()) ({ IconButton(onClick = { setText("") }) { Icon(AppIcons.close, stringResource(R.string.clear)) } }) else null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.weight(1f).focusRequester(focus),
             )
@@ -196,7 +205,7 @@ fun SearchRoute(viewModel: SearchViewModel, initialTag: String?, onBack: () -> U
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = S.lg),
         )
-        if (q.active && state.results.isEmpty()) EmptyState(stringResource(R.string.search_none))
+        if (state.query.active && state.results.isEmpty()) EmptyState(stringResource(R.string.search_none))
         LazyColumn(Modifier.fillMaxSize()) {
             items(state.results, key = { it.entry.id }) { r ->
                 Column(

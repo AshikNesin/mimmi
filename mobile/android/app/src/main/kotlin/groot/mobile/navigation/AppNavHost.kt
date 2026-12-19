@@ -45,6 +45,7 @@ import groot.mobile.feature.onboarding.RecoveryKeyScreen
 import groot.mobile.feature.recorder.RecorderScreen
 import groot.mobile.feature.search.SearchRoute
 import groot.mobile.feature.search.SearchViewModel
+import groot.mobile.feature.share.SharedContent
 import groot.mobile.feature.tags.TagsRoute
 import groot.mobile.feature.tags.TagsViewModel
 import groot.mobile.feature.templates.TemplateEditorRoute
@@ -57,7 +58,7 @@ import java.time.LocalDate
 object Routes {
     const val ONBOARDING = "onboarding"
     const val MAIN = "main"
-    const val EDITOR = "editor?id={id}&template={template}&prompt={prompt}&capture={capture}&recording={recording}&date={date}"
+    const val EDITOR = "editor?id={id}&template={template}&prompt={prompt}&capture={capture}&recording={recording}&date={date}&shared={shared}"
     const val ENTRY = "entry/{id}"
     const val RECORD = "record?then={then}"
     const val SEARCH = "search?tag={tag}"
@@ -68,7 +69,7 @@ object Routes {
     const val KEY = "key"
     const val ABOUT = "about"
 
-    fun editor(id: String? = null, template: String? = null, prompt: String? = null, capture: Capture? = null, recording: String? = null, date: LocalDate? = null): String {
+    fun editor(id: String? = null, template: String? = null, prompt: String? = null, capture: Capture? = null, recording: String? = null, date: LocalDate? = null, shared: Boolean = false): String {
         val q = listOfNotNull(
             id?.let { "id=$it" },
             template?.let { "template=$it" },
@@ -76,6 +77,7 @@ object Routes {
             capture?.let { "capture=${it.name}" },
             recording?.let { "recording=${Uri.encode(it)}" },
             date?.let { "date=$it" },
+            "shared=1".takeIf { shared },
         )
         return "editor" + if (q.isEmpty()) "" else "?" + q.joinToString("&")
     }
@@ -99,6 +101,8 @@ fun AppNavHost(
     onViewKey: (onAllowed: () -> Unit) -> Unit,
     openPrompt: Boolean,
     onPromptHandled: () -> Unit,
+    share: SharedContent?,
+    onShareHandled: () -> Unit,
     navController: NavHostController = rememberNavController(),
 ) {
     val repo = container.repository
@@ -107,6 +111,18 @@ fun AppNavHost(
     val thumb: (String?) -> File? = { repo.thumbFile(it) }
 
     fun openEditor(route: String) = navController.navigate(route)
+
+    // A share from another app opens a new entry with it; the editor takes it once loaded.
+    var shareForEditor by remember { mutableStateOf<SharedContent?>(null) }
+    LaunchedEffect(share) {
+        if (share != null) {
+            if (container.prefs.current.setupDone) {
+                shareForEditor = share
+                openEditor(Routes.editor(shared = true))
+            }
+            onShareHandled()
+        }
+    }
 
     LaunchedEffect(openPrompt) {
         if (openPrompt && container.prefs.current.setupDone) {
@@ -161,7 +177,7 @@ fun AppNavHost(
         }
         composable(
             Routes.EDITOR,
-            arguments = listOf(opt("id"), opt("template"), opt("prompt"), opt("capture"), opt("recording"), opt("date")),
+            arguments = listOf(opt("id"), opt("template"), opt("prompt"), opt("capture"), opt("recording"), opt("date"), opt("shared")),
         ) { entry ->
             Screen {
                 val args = entry.arguments
@@ -181,6 +197,8 @@ fun AppNavHost(
                     initialCapture = args?.getString("capture")?.let { runCatching { Capture.valueOf(it) }.getOrNull() },
                     recording = (fromRecorder ?: initialRecording)?.let(::File),
                     onRecordingConsumed = { handle["recording"] = null; initialRecording = null },
+                    shared = shareForEditor.takeIf { args?.getString("shared") == "1" },
+                    onSharedConsumed = { shareForEditor = null },
                     onRecordVoice = { navController.navigate("record?then=back") },
                     onClose = { navController.popBackStack() },
                 )

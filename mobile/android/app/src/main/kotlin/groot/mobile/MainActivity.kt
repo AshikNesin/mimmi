@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import groot.kit.theme.GrootTheme
 import groot.mobile.feature.lock.LockScreen
+import groot.mobile.feature.share.SharedContent
 import groot.mobile.feature.lock.authenticate
 import groot.mobile.navigation.AppNavHost
 import groot.mobile.ui.brand.BrandPalette
@@ -29,6 +30,7 @@ import kotlinx.coroutines.runBlocking
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
     private var openPrompt by mutableStateOf(false)
+    private var share by mutableStateOf<SharedContent?>(null)
     private var backgroundedAt = 0L
     private var authenticating = false
 
@@ -41,6 +43,8 @@ class MainActivity : FragmentActivity() {
         applySecure(prefs.appLock)
         locked = prefs.appLock && prefs.setupDone && savedInstanceState?.getBoolean(KEY_UNLOCKED) != true
         openPrompt = intent?.getBooleanExtra(EXTRA_PROMPT, false) == true
+        // Only on a fresh start: after a rotation or process restore the share was already handled.
+        if (savedInstanceState == null) share = SharedContent.from(intent)
         // One small DataStore read so the first frame is already in the saved mode (docs/guides/android.md).
         val initialTheme = runBlocking { container.themeMode.current() }
 
@@ -60,6 +64,8 @@ class MainActivity : FragmentActivity() {
                         },
                         openPrompt = openPrompt,
                         onPromptHandled = { openPrompt = false },
+                        share = share,
+                        onShareHandled = { share = null },
                     )
                     if (locked) LockScreen(onUnlock = ::unlock)
                 }
@@ -80,6 +86,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_PROMPT, false)) openPrompt = true
+        SharedContent.from(intent)?.let { share = it }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

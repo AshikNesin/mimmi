@@ -208,6 +208,7 @@ fun MainShell(
             onVoice = onVoice,
             onPhoto = { onNew(Routes.editor(capture = Capture.Photo)) },
             onVideo = { onNew(Routes.editor(capture = Capture.Video)) },
+            onLibrary = { onNew(Routes.editor(capture = Capture.Library)) },
             onTemplate = { t -> onNew(Routes.editor(template = t.id)) },
         )
     }
@@ -275,7 +276,7 @@ private fun Rail(tab: Tab, onTab: (Tab) -> Unit, onPlus: () -> Unit) {
     }
 }
 
-/** Four tiles (Write in the accent, Voice note, Photo, Video) and a row of templates: two taps to capture. */
+/** Four tiles (Write in the accent, Voice note, Photo, Video), Choose from library, and a row of templates: two taps to capture. */
 @Composable
 private fun NewEntrySheet(
     templates: List<Template>,
@@ -284,6 +285,7 @@ private fun NewEntrySheet(
     onVoice: () -> Unit,
     onPhoto: () -> Unit,
     onVideo: () -> Unit,
+    onLibrary: () -> Unit,
     onTemplate: (Template) -> Unit,
 ) {
     MimmiSheet(onDismiss) {
@@ -293,6 +295,8 @@ private fun NewEntrySheet(
             Tile(stringResource(R.string.photo), AppIcons.image, null, null, Modifier.weight(1f)) { onDismiss(); onPhoto() }
             Tile(stringResource(R.string.video), AppIcons.video, null, null, Modifier.weight(1f)) { onDismiss(); onVideo() }
         }
+        // Photos and videos already on the phone, picked together.
+        SheetRow(stringResource(R.string.choose_from_library), { onDismiss(); onLibrary() }, leading = { Icon(AppIcons.grid, null) })
         if (templates.isNotEmpty()) {
             Text(
                 stringResource(R.string.templates).uppercase(),

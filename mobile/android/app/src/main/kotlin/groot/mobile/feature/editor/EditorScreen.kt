@@ -89,7 +89,8 @@ import java.time.LocalTime
 import java.time.ZoneOffset
 
 /** Sources the editor can be asked to open with (the + sheet's Photo and Video, and a finished recording). */
-enum class Capture { Photo, Video }
+/** What to start with when the + sheet opens the editor: the camera, the video camera, or the photo picker. */
+enum class Capture { Photo, Video, Library }
 
 private fun captureUri(context: Context, dir: File, ext: String): Pair<Uri, File> {
     val f = File(dir, "${newId()}.$ext")
@@ -145,6 +146,7 @@ fun EditorRoute(
             when (initialCapture) {
                 Capture.Photo -> camera()
                 Capture.Video -> video()
+                Capture.Library -> pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             }
         }
     }

@@ -85,7 +85,7 @@ func main() {
 		if err != nil {
 			logger.Fatal(err)
 		}
-		logger.Printf("tailscale: joining the tailnet as %q, state in %s", tsc.Hostname, tsc.Dir)
+		logger.Printf("tailscale: joining the tailnet as \"mimmi\", state in %s", tsc.Dir)
 	}
 
 	go func() {

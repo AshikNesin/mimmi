@@ -35,13 +35,9 @@ Server settings:
 | `MIMMI_TOKEN` | (required) | Shared bearer token, at least 32 characters. |
 | `MIMMI_DATA_DIR` | `/data` | Where records, blobs and the change log live. Back this folder up; it is ciphertext only. |
 | `MIMMI_ADDR` | `127.0.0.1:8484` | Plain-HTTP listen address, on loopback for local checks. |
-| `MIMMI_TAILSCALE` | off | `1` joins the tailnet and serves HTTPS on it (port 443, with port 80 redirecting). |
 | `TS_AUTHKEY` | (none) | Tailscale auth key, used once to join. Without it, the log prints a sign-in link instead. |
-| `MIMMI_TS_HOSTNAME` | `mimmi` | The machine name, so the address is `https://<name>.<tailnet>.ts.net`. |
 | `MIMMI_TS_STATE_DIR` | `$MIMMI_DATA_DIR/tailscale` | The machine's tailnet identity. Keep it across restarts; keep it out of backups you store elsewhere. |
-| `MIMMI_TS_VERBOSE` | off | `1` passes Tailscale's own logs through. |
-
-**Moving from the Tailscale sidecar.** Earlier versions ran a separate `tailscale` container. To switch: remove the stack, delete the old `mimmi` machine in the Tailscale admin console (otherwise the new one is named `mimmi-1`), create the state folder, then deploy the new compose file with a fresh auth key. The address, the token and the data folder stay the same, so the apps need no change.
+| `MIMMI_TAILSCALE` | `1` | `0` runs without Tailscale, for local development only. |
 | `MIMMI_MAX_BLOB_BYTES` | `2147483648` | Largest attachment, in bytes. |
 
 ## Develop
@@ -53,7 +49,7 @@ cd web && pnpm install && pnpm test && pnpm build
 ```
 
 ```bash
-cd server && MIMMI_TOKEN=$(openssl rand -base64 32) MIMMI_DATA_DIR=./data go run .
+cd server && MIMMI_TAILSCALE=0 MIMMI_TOKEN=$(openssl rand -base64 32) MIMMI_DATA_DIR=./data go run .
 ```
 
 ```bash

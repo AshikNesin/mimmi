@@ -366,17 +366,18 @@ func TestTSConfigFromEnv(t *testing.T) {
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 
 	c, err := tsConfigFromEnv(env(nil), "/data")
-	if err != nil || c.On || c.Hostname != "mimmi" || c.Dir != "/data/tailscale" {
+	if err != nil || !c.On || c.Dir != "/data/tailscale" {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
-	c, err = tsConfigFromEnv(env(map[string]string{
-		"MIMMI_TAILSCALE": "1", "MIMMI_TS_HOSTNAME": "diary", "MIMMI_TS_STATE_DIR": "/ts", "TS_AUTHKEY": "tskey-x",
-	}), "/data")
-	if err != nil || !c.On || c.Hostname != "diary" || c.Dir != "/ts" || c.AuthKey != "tskey-x" {
+	c, err = tsConfigFromEnv(env(map[string]string{"MIMMI_TS_STATE_DIR": "/ts", "TS_AUTHKEY": "tskey-x"}), "/data")
+	if err != nil || c.Dir != "/ts" || c.AuthKey != "tskey-x" {
 		t.Fatalf("set: %+v %v", c, err)
 	}
-	if _, err := tsConfigFromEnv(env(map[string]string{"MIMMI_TAILSCALE": "maybe"}), "/data"); err == nil {
-		t.Fatal("MIMMI_TAILSCALE=maybe: want an error")
+	if c, err = tsConfigFromEnv(env(map[string]string{"MIMMI_TAILSCALE": "0"}), "/data"); err != nil || c.On {
+		t.Fatalf("off: %+v %v", c, err)
+	}
+	if _, err := tsConfigFromEnv(env(map[string]string{"MIMMI_TAILSCALE": "off"}), "/data"); err == nil {
+		t.Fatal("MIMMI_TAILSCALE=off: want an error")
 	}
 }
 

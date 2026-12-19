@@ -15,49 +15,28 @@ import (
 	"tailscale.com/tsnet"
 )
 
-// tsConfig is the embedded Tailscale node's configuration (DESIGN.md §4.6).
-// With it on, mimmi-server joins the tailnet as its own machine and serves
-// HTTPS on https://<hostname>.<tailnet>.ts.net: no sidecar container, no
-// published port.
+// tsConfig is the built-in Tailscale node's configuration (DESIGN.md §4.6).
+// mimmi-server joins the tailnet as its own machine, "mimmi", and serves
+// HTTPS on https://mimmi.<tailnet>.ts.net. Off only for local development.
 type tsConfig struct {
-	On       bool
-	Hostname string // the machine name in the tailnet
-	Dir      string // node state: its identity on the tailnet
-	AuthKey  string // used once, to join; ignored once Dir holds a node
-	Verbose  bool   // pass tsnet's own logs through
+	On      bool
+	Dir     string // node state: its identity on the tailnet
+	AuthKey string // used once, to join; ignored once Dir holds a node
 }
 
 func tsConfigFromEnv(getenv func(string) string, dataDir string) (tsConfig, error) {
-	c := tsConfig{
-		Hostname: getenv("MIMMI_TS_HOSTNAME"),
-		Dir:      getenv("MIMMI_TS_STATE_DIR"),
-		AuthKey:  getenv("TS_AUTHKEY"),
-	}
-	on, err := envBool(getenv("MIMMI_TAILSCALE"))
-	if err != nil {
-		return c, fmt.Errorf("MIMMI_TAILSCALE: %w", err)
-	}
-	c.On = on
-	if c.Verbose, err = envBool(getenv("MIMMI_TS_VERBOSE")); err != nil {
-		return c, fmt.Errorf("MIMMI_TS_VERBOSE: %w", err)
-	}
-	if c.Hostname == "" {
-		c.Hostname = "mimmi"
+	c := tsConfig{On: true, Dir: getenv("MIMMI_TS_STATE_DIR"), AuthKey: getenv("TS_AUTHKEY")}
+	switch v := getenv("MIMMI_TAILSCALE"); v {
+	case "", "1":
+	case "0":
+		c.On = false
+	default:
+		return c, fmt.Errorf("MIMMI_TAILSCALE must be 1 or 0, not %q", v)
 	}
 	if c.Dir == "" {
 		c.Dir = filepath.Join(dataDir, "tailscale")
 	}
 	return c, nil
-}
-
-func envBool(v string) (bool, error) {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "", "0", "false", "off", "no":
-		return false, nil
-	case "1", "true", "on", "yes":
-		return true, nil
-	}
-	return false, fmt.Errorf("%q is not on or off", v)
 }
 
 // tailnetNode runs the embedded node and the HTTPS server on it.
@@ -75,14 +54,11 @@ type tailnetNode struct {
 // login link is logged.
 func startTailnet(ctx context.Context, c tsConfig, handler http.Handler, logger *log.Logger) (*tailnetNode, error) {
 	ts := &tsnet.Server{
-		Hostname: c.Hostname,
+		Hostname: "mimmi",
 		Dir:      c.Dir,
 		AuthKey:  c.AuthKey,
 		UserLogf: func(format string, args ...any) { logger.Printf("tailscale: "+format, args...) },
-		Logf:     func(string, ...any) {},
-	}
-	if c.Verbose {
-		ts.Logf = func(format string, args ...any) { logger.Printf("tsnet: "+format, args...) }
+		Logf:     func(string, ...any) {}, // tsnet's own logs are very chatty
 	}
 	if err := ts.Start(); err != nil {
 		return nil, fmt.Errorf("start tailscale: %w", err)

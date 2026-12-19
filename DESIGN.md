@@ -335,11 +335,12 @@ line per request: method, path, status, bytes, duration. No bodies, no headers.
 | `MIMMI_DATA_DIR` | `/data` | Holds `mimmi.db` and `blobs/ab/<id>`. |
 | `MIMMI_ADDR` | `127.0.0.1:8484` | Plain HTTP on loopback inside the container, for local checks; nothing outside can reach it. |
 | `MIMMI_MAX_BLOB_BYTES` | `2147483648` | 2 GB. |
-| `MIMMI_TAILSCALE` | off | `1` starts the built-in tailnet node and serves the same handler on it: HTTPS on 443, a redirect on 80. |
-| `TS_AUTHKEY` | none | Joins the tailnet on first start. Without it the log prints a sign-in link. Ignored once the node exists. |
-| `MIMMI_TS_HOSTNAME` | `mimmi` | Machine name, so the address is `https://mimmi.<tailnet>.ts.net`. |
+| `TS_AUTHKEY` | none | Joins the tailnet as `mimmi` on first start. Without it the log prints a sign-in link. Ignored once the node exists. |
 | `MIMMI_TS_STATE_DIR` | `$MIMMI_DATA_DIR/tailscale` | The node's state, including its private key. The stack mounts its own folder here so data-folder backups stay ciphertext only. |
-| `MIMMI_TS_VERBOSE` | off | `1` passes tsnet's own logs through; by default only the sign-in link and errors are logged. |
+| `MIMMI_TAILSCALE` | `1` | `0` skips the tailnet node, for local development (the web dev server proxies to `MIMMI_ADDR`). |
+
+The server always runs its own tailnet node, `mimmi`, and serves the same handler on it: HTTPS on 443 with the
+tailnet's certificate, and a redirect to it on 80. Only the sign-in link and errors are logged from it.
 
 The NAS already runs Portainer. Mimmi deploys as **one Portainer stack with one container**: paste the compose
 file below, set two variables, deploy. No SSH, no DSM configuration, no files to place by hand. The NAS's own
@@ -353,7 +354,6 @@ services:
     user: "1026:100"                           # a NAS user that owns both folders below
     environment:
       MIMMI_TOKEN: ${MIMMI_TOKEN}
-      MIMMI_TAILSCALE: "1"
       TS_AUTHKEY: ${TS_AUTHKEY}                # used once, to join; tag it tag:mimmi
       MIMMI_TS_STATE_DIR: /tailscale
     volumes:
@@ -374,16 +374,12 @@ One-time setup, all in a browser:
 4. Open `https://mimmi.<tailnet>.ts.net` from any device on the tailnet. The first request takes a few seconds
    while the certificate is issued.
 
-Moving from the earlier sidecar stack: remove the stack, delete the old `mimmi` machine in the admin console
-(otherwise the new node is named `mimmi-1`), create the state folder, and deploy the new file with a fresh
-auth key. Address, token and data folder are unchanged, so no client needs a change.
-
 Why Tailscale is built into the server:
 
 | Option | Friction | Verdict |
 |---|---|---|
 | **Tailscale built into the server (`tsnet`)** | One container, one stack, no network sharing or Serve config to get right. Its own name and access rules, as with a sidecar. Costs a large dependency and a bigger binary. | Chosen. |
-| Tailscale sidecar in the stack | Two containers sharing a network namespace, plus a Serve config file; depends on Portainer's inline `configs` support and the container's userspace mode. | Replaced. It was the first design; tsnet does the same job with fewer moving parts. |
+| Tailscale sidecar in the stack | Two containers sharing a network namespace, plus a Serve config file; depends on Portainer's inline `configs` support and the container's userspace mode. | Rejected: tsnet does the same job with fewer moving parts. |
 | The NAS's Tailscale with `tailscale serve` | Needs SSH to the NAS and depends on how the Synology package handles Serve and certificates; shares the NAS's name, so Mimmi lives on a port or path. | Rejected. |
 | Binding the port to the NAS's tailnet address | No setup at all, but plain HTTP, and browsers refuse to run the web app's cryptography without HTTPS. | Rejected. |
 

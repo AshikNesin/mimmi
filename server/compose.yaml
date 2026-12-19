@@ -8,7 +8,6 @@ services:
     user: "1026:100"                           # a NAS user that owns both folders below
     environment:
       MIMMI_TOKEN: ${MIMMI_TOKEN}
-      MIMMI_TAILSCALE: "1"
       TS_AUTHKEY: ${TS_AUTHKEY}                # used once, to join; tag it tag:mimmi
       MIMMI_TS_STATE_DIR: /tailscale
     volumes:

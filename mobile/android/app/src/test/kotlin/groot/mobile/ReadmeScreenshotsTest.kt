@@ -6,7 +6,12 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -16,6 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import groot.kit.theme.GrootTheme
 import groot.kit.theme.ThemeMode
+import groot.mobile.data.media.MediaImporter
 import groot.mobile.data.model.Attachment
 import groot.mobile.data.model.Entry
 import groot.mobile.data.model.Journal
@@ -26,8 +32,6 @@ import groot.mobile.feature.editor.EditorRoute
 import groot.mobile.feature.editor.EditorViewModel
 import groot.mobile.feature.entry.EntryRoute
 import groot.mobile.feature.entry.EntryViewModel
-import groot.mobile.feature.journals.JournalsRoute
-import groot.mobile.feature.journals.JournalsViewModel
 import groot.mobile.feature.search.SearchRoute
 import groot.mobile.feature.search.SearchViewModel
 import groot.mobile.navigation.MainShell
@@ -108,7 +112,6 @@ class ReadmeScreenshotsTest {
 
             - The **lighthouse café** on the pier does a very good coffee
             - Ferries leave on the hour until six
-            - Bring a jumper, even in summer
 
             > The sea was flat enough to read on deck.
 
@@ -227,9 +230,6 @@ class ReadmeScreenshotsTest {
         shot("search") { SearchRoute(vm, null, {}, {}, {}) }
     }
 
-    @Test
-    fun journals() = shot("journals") { JournalsRoute(JournalsViewModel(repo)) {} }
-
     // ---------- helpers ----------
 
     @Composable
@@ -254,7 +254,12 @@ class ReadmeScreenshotsTest {
     }
 
     private fun render(mode: ThemeMode, content: @Composable () -> Unit) {
-        compose.setContent { GrootTheme(mode = mode, palette = BrandPalette) { content() } }
+        compose.setContent {
+            GrootTheme(mode = mode, palette = BrandPalette) {
+                // The window behind is light; the app's NavHost paints each screen's background the same way.
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
+            }
+        }
         settle()
     }
 
@@ -317,6 +322,10 @@ class ReadmeScreenshotsTest {
         files.original(blob).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         val small = Bitmap.createScaledBitmap(bmp, w / 4, h / 4, true)
         files.thumb(thumb).outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        // Decode once on the test thread. Robolectric's native graphics sets up its JNI class cache on first
+        // use and aborts if that first use is on a background thread, where LocalImage decodes.
+        MediaImporter.decodeSampled(files.thumb(thumb), 256)
+        android.media.ExifInterface(files.thumb(thumb).absolutePath)
         return Attachment(blob, thumb, null, MediaKind.Photo, "image/jpeg", "photo.jpg", files.original(blob).length(), 0, w, h, "k", "k", null)
     }
 }

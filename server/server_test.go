@@ -361,3 +361,29 @@ func TestPersistsAcrossRestart(t *testing.T) {
 		t.Fatalf("seq did not continue: %+v", ch)
 	}
 }
+
+func TestTSConfigFromEnv(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+	c, err := tsConfigFromEnv(env(nil), "/data")
+	if err != nil || c.On || c.Hostname != "mimmi" || c.Dir != "/data/tailscale" {
+		t.Fatalf("defaults: %+v %v", c, err)
+	}
+	c, err = tsConfigFromEnv(env(map[string]string{
+		"MIMMI_TAILSCALE": "1", "MIMMI_TS_HOSTNAME": "diary", "MIMMI_TS_STATE_DIR": "/ts", "TS_AUTHKEY": "tskey-x",
+	}), "/data")
+	if err != nil || !c.On || c.Hostname != "diary" || c.Dir != "/ts" || c.AuthKey != "tskey-x" {
+		t.Fatalf("set: %+v %v", c, err)
+	}
+	if _, err := tsConfigFromEnv(env(map[string]string{"MIMMI_TAILSCALE": "maybe"}), "/data"); err == nil {
+		t.Fatal("MIMMI_TAILSCALE=maybe: want an error")
+	}
+}
+
+func TestRedirectToHTTPS(t *testing.T) {
+	w := httptest.NewRecorder()
+	redirectToHTTPS("mimmi.tail1234.ts.net").ServeHTTP(w, httptest.NewRequest("GET", "http://mimmi/entries?x=1", nil))
+	if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "https://mimmi.tail1234.ts.net/entries?x=1" {
+		t.Fatalf("got %d %q", w.Code, w.Header().Get("Location"))
+	}
+}

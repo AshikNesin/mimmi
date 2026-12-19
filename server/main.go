@@ -35,6 +35,11 @@ func main() {
 	dir := env("MIMMI_DATA_DIR", "/data")
 	addr := env("MIMMI_ADDR", "127.0.0.1:8484")
 
+	tsc, err := tsConfigFromEnv(os.Getenv, dir)
+	if err != nil {
+		logger.Fatal(err)
+	}
+
 	store, err := OpenStore(dir)
 	if err != nil {
 		logger.Fatalf("open data dir: %v", err)
@@ -74,6 +79,15 @@ func main() {
 		}
 	}()
 
+	var node *tailnetNode
+	if tsc.On {
+		node, err = startTailnet(ctx, tsc, httpServer.Handler, logger)
+		if err != nil {
+			logger.Fatal(err)
+		}
+		logger.Printf("tailscale: joining the tailnet as %q, state in %s", tsc.Hostname, tsc.Dir)
+	}
+
 	go func() {
 		logger.Printf("mimmi-server listening on %s, data in %s", addr, dir)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -84,4 +98,7 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	httpServer.Shutdown(shutdownCtx)
+	if node != nil {
+		node.Shutdown(shutdownCtx)
+	}
 }

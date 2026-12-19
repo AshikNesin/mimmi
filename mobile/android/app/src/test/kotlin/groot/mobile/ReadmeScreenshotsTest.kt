@@ -192,19 +192,27 @@ class ReadmeScreenshotsTest {
     fun journalDark() = shot("journal_dark", ThemeMode.Dark) { MainShellForShots() }
 
     @Test
-    fun entry() = shot("entry") {
-        EntryRoute(EntryViewModel(repo, ferryId), onBack = {}, onEdit = {}, onTag = {}, onDeleted = {})
+    fun entry() {
+        val vm = EntryViewModel(repo, ferryId)
+        shot("entry") { EntryRoute(vm, onBack = {}, onEdit = {}, onTag = {}, onDeleted = {}) }
     }
 
     @Test
-    fun entryDark() = shot("entry_dark", ThemeMode.Dark) {
-        EntryRoute(EntryViewModel(repo, ferryId), onBack = {}, onEdit = {}, onTag = {}, onDeleted = {})
+    fun entryDark() {
+        val vm = EntryViewModel(repo, ferryId)
+        shot("entry_dark", ThemeMode.Dark) { EntryRoute(vm, onBack = {}, onEdit = {}, onTag = {}, onDeleted = {}) }
     }
 
     @Test
-    fun editor() = shot("editor") {
+    fun editor() {
+        val vm = EditorViewModel(repo, reviewId, null, null, null)
+        shot("editor") { EditorScreenForShots(vm) }
+    }
+
+    @Composable
+    private fun EditorScreenForShots(vm: EditorViewModel) {
         EditorRoute(
-            viewModel = EditorViewModel(repo, reviewId, null, null, null),
+            viewModel = vm,
             captureDir = container.files.capture,
             thumb = { repo.thumbFile(it) },
             initialCapture = null,

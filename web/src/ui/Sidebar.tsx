@@ -87,7 +87,7 @@ export function Sidebar({ sel, route, onLock }: { sel: Selection; route: Route; 
       <div className="section">
         <span className="label">Tags</span>
       </div>
-      {tags.length === 0 && <p className="muted" style={{ margin: '0 8px', fontSize: 13 }}>No tags yet.</p>}
+      {tags.length === 0 && <p className="muted" style={{ margin: '0 8px', fontSize: 13 }}>{sel.journal ? 'No tags in this journal.' : 'No tags yet.'}</p>}
       {shownTags.map(([t, n]) => (
         <div key={t} className="row" style={{ gap: 0 }}>
           <button
@@ -231,7 +231,7 @@ function DeleteJournalDialog({ journal, onClose, onDeleted }: { journal: Journal
       </p>
       {entries.length > 0 && (
         <label className="row">
-          Move them to
+          {entries.length === 1 ? 'Move it to' : 'Move them to'}
           <select className="field grow" value={target} onChange={(e) => setTarget(e.target.value)}>
             {others.map((j) => (
               <option key={j.id} value={j.id}>

@@ -2,6 +2,7 @@ package groot.mobile.feature.editor
 
 import android.content.Context
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -163,7 +164,12 @@ fun EditorRoute(
     }
     LaunchedEffect(shared, state.loaded) {
         if (shared != null && state.loaded) {
-            shared.text?.let { t -> viewModel.onText(TextFieldValue(t, TextRange(t.length))) }
+            shared.text?.let { t ->
+                // Below whatever is already there (a draft restored after the app was killed), never over it.
+                val current = state.text.text
+                val joined = if (current.isBlank()) t else current.trimEnd() + "\n\n" + t
+                viewModel.onText(TextFieldValue(joined, TextRange(joined.length)))
+            }
             shared.media.forEach { uri ->
                 val type = context.contentResolver.getType(uri).orEmpty()
                 viewModel.addMedia(uri, null, if (type.startsWith("video")) MediaKind.Video else MediaKind.Photo)
@@ -231,11 +237,17 @@ fun EditorScreen(
     val styling = remember(dim) { EditorStyling(dim) }
 
     LaunchedEffect(state.loaded) { if (state.loaded && state.isNew) runCatching { focus.requestFocus() } }
+    // System back is the close button: it asks before dropping changes, and never leaves a draft behind.
+    val close = { if (state.changed) confirmDiscard = true else onDiscard() }
+    BackHandler(onBack = close)
+    // Done on a saved entry with nothing left in it deletes it, so it asks first.
+    var confirmDelete by remember { mutableStateOf(false) }
+    val emptied = !state.isNew && state.text.text.isBlank() && state.entry?.attachments.isNullOrEmpty()
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().imePadding()) {
         // Close, date line, Done.
         Row(Modifier.fillMaxWidth().padding(horizontal = S.xs), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (state.changed) confirmDiscard = true else onDiscard() }) {
+            IconButton(onClick = close) {
                 Icon(AppIcons.close, stringResource(R.string.close))
             }
             Text(
@@ -250,7 +262,7 @@ fun EditorScreen(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            TextButton(onClick = onDone) { Text(stringResource(R.string.done), color = Brand.accent, style = MaterialTheme.typography.titleMedium) }
+            TextButton(onClick = { if (emptied) confirmDelete = true else onDone() }) { Text(stringResource(R.string.done), color = Brand.accent, style = MaterialTheme.typography.titleMedium) }
         }
         if (state.importing > 0) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand.accent)
 
@@ -319,11 +331,20 @@ fun EditorScreen(
 
     if (confirmDiscard) {
         ConfirmDialog(
-            title = stringResource(R.string.discard_title),
-            text = stringResource(R.string.discard_text),
+            title = stringResource(if (state.isNew) R.string.discard_title else R.string.discard_edit_title),
+            text = stringResource(if (state.isNew) R.string.discard_text else R.string.discard_edit_text),
             confirm = stringResource(R.string.discard),
             onConfirm = onDiscard,
             onDismiss = { confirmDiscard = false },
+        )
+    }
+    if (confirmDelete) {
+        ConfirmDialog(
+            title = stringResource(R.string.delete_entry_title),
+            text = stringResource(R.string.delete_entry_text),
+            confirm = stringResource(R.string.delete),
+            onConfirm = onDone,
+            onDismiss = { confirmDelete = false },
         )
     }
     if (journalSheet) {
@@ -421,31 +442,34 @@ private fun AttachmentRow(a: Attachment, thumb: File?, inline: Boolean, onPlace:
 
 @Composable
 fun FormatToolbar(onFormat: (Format) -> Unit, onPhoto: (() -> Unit)?, onVideo: (() -> Unit)?, onVoice: (() -> Unit)?) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = S.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val items: List<Triple<ImageVector, Int, Format>> = listOf(
-            Triple(AppIcons.bold, R.string.fmt_bold, Format.Bold),
-            Triple(AppIcons.italic, R.string.fmt_italic, Format.Italic),
-            Triple(AppIcons.strike, R.string.fmt_strike, Format.Strike),
-            Triple(AppIcons.heading, R.string.fmt_heading, Format.Heading),
-            Triple(AppIcons.listBullet, R.string.fmt_bullet, Format.Bullet),
-            Triple(AppIcons.listNumbered, R.string.fmt_numbered, Format.Numbered),
-            Triple(AppIcons.checklist, R.string.fmt_checklist, Format.Checklist),
-            Triple(AppIcons.quote, R.string.fmt_quote, Format.Quote),
-            Triple(AppIcons.link, R.string.fmt_link, Format.Link),
-            Triple(AppIcons.code, R.string.fmt_code, Format.Code),
-        )
-        items.forEach { (icon, label, f) -> IconButton(onClick = { onFormat(f) }) { Icon(icon, stringResource(label)) } }
-        if (onPhoto != null) {
-            Box(Modifier.padding(horizontal = S.xs).size(S.borderWidth, S.xl).background(MaterialTheme.colorScheme.outlineVariant))
-            IconButton(onClick = onPhoto) { Icon(AppIcons.image, stringResource(R.string.photo), tint = Brand.accent) }
+    Row(Modifier.fillMaxWidth().navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
+        // Formatting scrolls; Photo, Video and Voice note stay in view at the end.
+        Row(
+            Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = S.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The ones a diary uses most come first, so they are on screen without scrolling.
+            val items: List<Triple<ImageVector, Int, Format>> = listOf(
+                Triple(AppIcons.bold, R.string.fmt_bold, Format.Bold),
+                Triple(AppIcons.italic, R.string.fmt_italic, Format.Italic),
+                Triple(AppIcons.heading, R.string.fmt_heading, Format.Heading),
+                Triple(AppIcons.listBullet, R.string.fmt_bullet, Format.Bullet),
+                Triple(AppIcons.checklist, R.string.fmt_checklist, Format.Checklist),
+                Triple(AppIcons.listNumbered, R.string.fmt_numbered, Format.Numbered),
+                Triple(AppIcons.quote, R.string.fmt_quote, Format.Quote),
+                Triple(AppIcons.strike, R.string.fmt_strike, Format.Strike),
+                Triple(AppIcons.link, R.string.fmt_link, Format.Link),
+                Triple(AppIcons.code, R.string.fmt_code, Format.Code),
+            )
+            items.forEach { (icon, label, f) -> IconButton(onClick = { onFormat(f) }) { Icon(icon, stringResource(label)) } }
         }
+        if (onPhoto != null || onVideo != null || onVoice != null) {
+            Box(Modifier.size(S.borderWidth, S.xl).background(MaterialTheme.colorScheme.outlineVariant))
+        }
+        if (onPhoto != null) IconButton(onClick = onPhoto) { Icon(AppIcons.image, stringResource(R.string.photo), tint = Brand.accent) }
         if (onVideo != null) IconButton(onClick = onVideo) { Icon(AppIcons.video, stringResource(R.string.video), tint = Brand.accent) }
         if (onVoice != null) IconButton(onClick = onVoice) { Icon(AppIcons.mic, stringResource(R.string.voice_note), tint = Brand.accent) }
     }
@@ -454,7 +478,8 @@ fun FormatToolbar(onFormat: (Format) -> Unit, onPhoto: (() -> Unit)?, onVideo: (
 @Composable
 fun TagSheet(current: List<String>, all: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit, onDismiss: () -> Unit) {
     var input by remember { mutableStateOf("") }
-    MimmiSheet(onDismiss, stringResource(R.string.tags)) {
+    // Closing the sheet keeps a tag that was typed but not yet confirmed.
+    MimmiSheet({ onAdd(input); onDismiss() }, stringResource(R.string.tags)) {
         Column(Modifier.padding(horizontal = S.xl), verticalArrangement = Arrangement.spacedBy(S.md)) {
             if (current.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(S.xs), verticalArrangement = Arrangement.spacedBy(S.xs)) {
@@ -464,8 +489,9 @@ fun TagSheet(current: List<String>, all: List<String>, onAdd: (String) -> Unit, 
             OutlinedTextField(
                 value = input,
                 onValueChange = { v ->
-                    if (v.endsWith(" ") || v.endsWith(",")) {
-                        onAdd(v.trimEnd(' ', ','))
+                    // A space or comma finishes the tag, typed or pasted.
+                    if (v.any { it.isWhitespace() || it == ',' }) {
+                        onAdd(v)
                         input = ""
                     } else {
                         input = v

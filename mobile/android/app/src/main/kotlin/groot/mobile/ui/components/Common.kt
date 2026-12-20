@@ -187,6 +187,9 @@ object Formats {
     fun time(t: ZonedDateTime): String = t.format(time)
     fun day(t: java.time.temporal.TemporalAccessor): String = dayMonth.format(t)
 
+    /** [minuteOfDay] minutes after midnight, in the same style as entry times. */
+    fun timeOfDay(minuteOfDay: Int): String = java.time.LocalTime.of(minuteOfDay / 60 % 24, minuteOfDay % 60).format(time)
+
     fun duration(ms: Long): String {
         val s = ms / 1000
         return "%d:%02d".format(s / 60, s % 60)

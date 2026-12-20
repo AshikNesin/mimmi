@@ -133,13 +133,15 @@ fun MainShell(
                     Tab.Journal -> {
                         val state by journalVm.state.collectAsStateWithLifecycle()
                         val sync by journalVm.sync.collectAsStateWithLifecycle()
+                        // On a tablet the pane beside the list shows the tapped entry, or the newest until one is tapped.
+                        val shown = openId ?: state.entries.firstOrNull()?.id
                         val list: @Composable (Modifier) -> Unit = { m ->
                             JournalScreen(
                                 state = state,
                                 sync = sync,
                                 tags = tags,
                                 thumb = thumb,
-                                selectedEntry = if (wide) openId else null,
+                                selectedEntry = if (wide) shown else null,
                                 onSelectJournal = journalVm::select,
                                 onTag = journalVm::setTag,
                                 onOpenEntry = open,
@@ -155,7 +157,7 @@ fun MainShell(
                             Row(Modifier.fillMaxSize()) {
                                 list(Modifier.width(Dims.listPane).fillMaxHeight())
                                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                val id = openId ?: state.entries.firstOrNull()?.id
+                                val id = shown
                                 Box(Modifier.weight(1f).fillMaxHeight()) {
                                     if (id == null) {
                                         EmptyState(stringResource(R.string.journal_empty), Modifier.align(Alignment.Center))

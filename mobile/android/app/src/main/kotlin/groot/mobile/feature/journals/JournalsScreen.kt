@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -123,8 +124,12 @@ fun JournalsRoute(viewModel: JournalsViewModel, onBack: () -> Unit) {
         is Dialog.Edit -> JournalEditSheet(d.j, onSave = { n, c -> viewModel.update(d.j.copy(name = n.trim().ifEmpty { d.j.name }, color = c)) }) { dialog = null }
         is Dialog.Menu -> MimmiSheet({ dialog = null }, d.j.name) {
             SheetRow(stringResource(R.string.rename_and_colour), { dialog = Dialog.Edit(d.j) }, leading = { Icon(AppIcons.edit, null) })
-            SheetRow(stringResource(R.string.move_up), { viewModel.move(d.j.id, -1); dialog = null }, leading = { Icon(AppIcons.chevronLeft, null) })
-            SheetRow(stringResource(R.string.move_down), { viewModel.move(d.j.id, 1); dialog = null }, leading = { Icon(AppIcons.chevronRight, null) })
+            if (d.j.id != state.journals.firstOrNull()?.id) {
+                SheetRow(stringResource(R.string.move_up), { viewModel.move(d.j.id, -1); dialog = null }, leading = { Icon(AppIcons.chevronDown, null, Modifier.rotate(180f)) })
+            }
+            if (d.j.id != state.journals.lastOrNull()?.id) {
+                SheetRow(stringResource(R.string.move_down), { viewModel.move(d.j.id, 1); dialog = null }, leading = { Icon(AppIcons.chevronDown, null) })
+            }
             if (state.journals.size > 1) {
                 SheetRow(stringResource(R.string.delete), { dialog = Dialog.Delete(d.j) }, leading = { Icon(AppIcons.trash, null, tint = Brand.danger) }, color = Brand.danger)
             }
@@ -132,17 +137,20 @@ fun JournalsRoute(viewModel: JournalsViewModel, onBack: () -> Unit) {
         is Dialog.Delete -> {
             val n = state.counts[d.j.id] ?: 0
             MimmiSheet({ dialog = null }, stringResource(R.string.delete_journal_title, d.j.name)) {
-                Text(
-                    pluralStringResource(R.plurals.delete_journal_text, n, n),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = S.xl, vertical = S.sm),
-                )
-                state.journals.filter { it.id != d.j.id }.forEach { other ->
-                    SheetRow(stringResource(R.string.move_entries_to, other.name), { viewModel.delete(d.j.id, other.id); dialog = null }, leading = { JournalDot(other.color) })
+                // An empty journal has nothing to move: one plain Delete.
+                if (n > 0) {
+                    Text(
+                        pluralStringResource(R.plurals.delete_journal_text, n, n),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = S.xl, vertical = S.sm),
+                    )
+                    state.journals.filter { it.id != d.j.id }.forEach { other ->
+                        SheetRow(stringResource(R.string.move_entries_to, other.name), { viewModel.delete(d.j.id, other.id); dialog = null }, leading = { JournalDot(other.color) })
+                    }
                 }
                 SheetRow(
-                    pluralStringResource(R.plurals.delete_with_entries, n, n),
+                    if (n > 0) pluralStringResource(R.plurals.delete_with_entries, n, n) else stringResource(R.string.delete_journal),
                     { viewModel.delete(d.j.id, null); dialog = null },
                     leading = { Icon(AppIcons.trash, null, tint = Brand.danger) },
                     color = Brand.danger,

@@ -161,7 +161,7 @@ fun SettingsRoute(
                         stringResource(R.string.settings_reminder_time),
                         { timeSheet = true },
                         icon = rememberVectorPainter(AppIcons.clock),
-                        value = "%d:%02d".format(prefs.reminderAt / 60, prefs.reminderAt % 60),
+                        value = groot.mobile.ui.components.Formats.timeOfDay(prefs.reminderAt),
                     )
                 }
             }
@@ -230,6 +230,7 @@ fun SettingsRoute(
                     timeSheet = false
                 }) { Text(stringResource(R.string.done), color = Brand.accent) }
             },
+            dismissButton = { TextButton(onClick = { timeSheet = false }) { Text(stringResource(R.string.cancel)) } },
             text = { TimePicker(tp) },
             containerColor = MaterialTheme.colorScheme.background,
         )

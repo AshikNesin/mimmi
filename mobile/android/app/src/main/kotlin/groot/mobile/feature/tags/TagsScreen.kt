@@ -33,6 +33,7 @@ import groot.kit.theme.S
 import groot.mobile.R
 import groot.mobile.data.DiaryRepository
 import groot.mobile.data.db.TagCount
+import groot.mobile.data.model.normalizeTag
 import groot.mobile.ui.brand.AppIcons
 import groot.mobile.ui.brand.Brand
 import groot.mobile.ui.components.AccentButton
@@ -92,7 +93,8 @@ fun TagsRoute(viewModel: TagsViewModel, onBack: () -> Unit, onFilter: (String) -
             Column(Modifier.padding(horizontal = S.xl), verticalArrangement = Arrangement.spacedBy(S.lg)) {
                 OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text(pluralStringResource(R.plurals.tag_rewrite, t.count, t.count), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                AccentButton(stringResource(R.string.save), { viewModel.rename(t.tag, name); rename = null }, enabled = name.isNotBlank())
+                // "#" or "," alone normalises to nothing, which would delete the tag instead of renaming it.
+                AccentButton(stringResource(R.string.save), { viewModel.rename(t.tag, name); rename = null }, enabled = normalizeTag(name).let { it.isNotEmpty() && it != t.tag })
             }
         }
     }

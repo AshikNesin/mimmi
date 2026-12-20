@@ -1,5 +1,6 @@
 package groot.mobile.feature.templates
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,9 +31,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,7 +56,7 @@ import groot.mobile.data.model.Journal
 import groot.mobile.data.model.Markdown
 import groot.mobile.data.model.Template
 import groot.mobile.data.model.newId
-import groot.mobile.data.model.normalizeTag
+import groot.mobile.data.model.splitTags
 import groot.mobile.feature.editor.Format
 import groot.mobile.feature.editor.FormatToolbar
 import groot.mobile.feature.editor.TagSheet
@@ -119,7 +123,7 @@ fun TemplatesRoute(viewModel: TemplatesViewModel, onBack: () -> Unit, onEdit: (S
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(t.name, style = Type.listTitle)
-                        Text(Markdown.strip(t.text).replace('\n', ' ').trim(), style = Type.preview, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(Markdown.strip(t.text).replace(Regex("""\s+"""), " ").trim(), style = Type.preview, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = { menu = t }) { Icon(AppIcons.more, stringResource(R.string.more)) }
                 }
@@ -129,8 +133,12 @@ fun TemplatesRoute(viewModel: TemplatesViewModel, onBack: () -> Unit, onEdit: (S
     menu?.let { t ->
         MimmiSheet({ menu = null }, t.name) {
             SheetRow(stringResource(R.string.edit), { menu = null; onEdit(t.id) }, leading = { Icon(AppIcons.edit, null) })
-            SheetRow(stringResource(R.string.move_up), { viewModel.move(t.id, -1); menu = null }, leading = { Icon(AppIcons.chevronLeft, null) })
-            SheetRow(stringResource(R.string.move_down), { viewModel.move(t.id, 1); menu = null }, leading = { Icon(AppIcons.chevronRight, null) })
+            if (t.id != state.templates.firstOrNull()?.id) {
+                SheetRow(stringResource(R.string.move_up), { viewModel.move(t.id, -1); menu = null }, leading = { Icon(AppIcons.chevronDown, null, Modifier.rotate(180f)) })
+            }
+            if (t.id != state.templates.lastOrNull()?.id) {
+                SheetRow(stringResource(R.string.move_down), { viewModel.move(t.id, 1); menu = null }, leading = { Icon(AppIcons.chevronDown, null) })
+            }
             SheetRow(stringResource(R.string.delete), { menu = null; delete = t }, leading = { Icon(AppIcons.trash, null, tint = Brand.danger) }, color = Brand.danger)
         }
     }
@@ -143,17 +151,34 @@ fun TemplatesRoute(viewModel: TemplatesViewModel, onBack: () -> Unit, onEdit: (S
 @Composable
 fun TemplateEditorRoute(viewModel: TemplatesViewModel, id: String?, onClose: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var template by remember { mutableStateOf<Template?>(null) }
-    LaunchedEffect(state.templates, id) {
-        if (template == null && (id == null || state.templates.isNotEmpty())) {
-            template = id?.let { i -> state.templates.firstOrNull { it.id == i } } ?: viewModel.newTemplate()
+    // What is being typed survives a rotation; the stored template is only read once, when it first loads.
+    val tid = rememberSaveable { id ?: newId() }
+    var loaded by rememberSaveable { mutableStateOf(id == null) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    var tags by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var journal by rememberSaveable { mutableStateOf<String?>(null) }
+    val stored = state.templates.firstOrNull { it.id == tid }
+    LaunchedEffect(state.templates) {
+        if (!loaded && state.templates.isNotEmpty()) {
+            stored?.let { t ->
+                name = t.name
+                text = TextFieldValue(t.text, TextRange(t.text.length))
+                tags = t.tags
+                journal = t.journal
+            }
+            loaded = true
         }
     }
-    val t = template ?: return
-    var name by remember(t.id) { mutableStateOf(t.name) }
-    var text by remember(t.id) { mutableStateOf(TextFieldValue(t.text, TextRange(t.text.length))) }
-    var tags by remember(t.id) { mutableStateOf(t.tags) }
-    var journal by remember(t.id) { mutableStateOf(t.journal) }
+    if (!loaded) return
+    val changed = if (stored != null) {
+        name != stored.name || text.text != stored.text || tags != stored.tags || journal != stored.journal
+    } else {
+        name.isNotBlank() || text.text.isNotBlank() || tags.isNotEmpty() || journal != null
+    }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val close = { if (changed) confirmDiscard = true else onClose() }
+    BackHandler(onBack = close)
     var tagSheet by remember { mutableStateOf(false) }
     var journalSheet by remember { mutableStateOf(false) }
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
@@ -178,12 +203,14 @@ fun TemplateEditorRoute(viewModel: TemplatesViewModel, id: String?, onClose: () 
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = S.xs), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(AppIcons.close, stringResource(R.string.close)) }
+            IconButton(onClick = close) { Icon(AppIcons.close, stringResource(R.string.close)) }
             Text(stringResource(R.string.template), style = Type.label, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Without a name there is nothing to list it under, so Done stays greyed out until one is typed.
             TextButton(enabled = name.isNotBlank(), onClick = {
-                viewModel.save(t.copy(name = name.trim(), text = text.text, tags = tags, journal = journal))
+                val base = stored ?: viewModel.newTemplate().copy(id = tid)
+                if (changed) viewModel.save(base.copy(name = name.trim(), text = text.text, tags = tags, journal = journal))
                 onClose()
-            }) { Text(stringResource(R.string.done), color = Brand.accent) }
+            }) { Text(stringResource(R.string.done), color = if (name.isNotBlank()) Brand.accent else Color.Unspecified) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = S.lg), verticalArrangement = Arrangement.spacedBy(S.md)) {
             OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.template_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -211,7 +238,16 @@ fun TemplateEditorRoute(viewModel: TemplatesViewModel, id: String?, onClose: () 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         FormatToolbar(::apply, null, null, null)
     }
-    if (tagSheet) TagSheet(tags, state.tags, { v -> normalizeTag(v).takeIf { it.isNotEmpty() && it !in tags }?.let { tags = tags + it } }, { v -> tags = tags - v }) { tagSheet = false }
+    if (confirmDiscard) {
+        ConfirmDialog(
+            title = stringResource(R.string.discard_changes_title),
+            text = stringResource(R.string.discard_changes_text),
+            confirm = stringResource(R.string.discard),
+            onConfirm = onClose,
+            onDismiss = { confirmDiscard = false },
+        )
+    }
+    if (tagSheet) TagSheet(tags, state.tags, { v -> tags = (tags + splitTags(v)).distinct() }, { v -> tags = tags - v }) { tagSheet = false }
     if (journalSheet) {
         MimmiSheet({ journalSheet = false }, stringResource(R.string.default_journal)) {
             SheetRow(stringResource(R.string.any_journal), { journal = null; journalSheet = false }, selected = journal == null)

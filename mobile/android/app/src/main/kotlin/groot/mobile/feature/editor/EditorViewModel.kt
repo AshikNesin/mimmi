@@ -15,9 +15,10 @@ import groot.mobile.data.model.Attachment
 import groot.mobile.data.model.Entry
 import groot.mobile.data.model.Journal
 import groot.mobile.data.model.MediaKind
-import groot.mobile.data.model.normalizeTag
+import groot.mobile.data.model.splitTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -100,7 +101,8 @@ class EditorViewModel(
         }
         return EditorState(
             loaded = true,
-            isNew = existing == null,
+            // A restored draft can be of an entry that is already saved, even when no id was asked for.
+            isNew = store.entry(entry.id) == null,
             entry = entry,
             text = TextFieldValue(entry.text, TextRange(entry.text.length)),
             journals = store.journals(),
@@ -117,6 +119,8 @@ class EditorViewModel(
     }
 
     private fun scheduleDraft() {
+        // A photo that finishes importing after Done or Discard must not bring the draft back.
+        if (_state.value.closed) return
         draftJob?.cancel()
         draftJob = viewModelScope.launch(Dispatchers.IO) {
             delay(400)
@@ -164,10 +168,11 @@ class EditorViewModel(
         e.copy(createdAt = z.toOffsetDateTime(), tz = zone.id)
     }
 
+    /** Adds every tag in [raw]: "walks, sea" is two tags, and a stray comma or '#' never ends up in one. */
     fun addTag(raw: String) {
-        val t = normalizeTag(raw)
-        if (t.isEmpty()) return
-        mutate { if (t in it.tags) it else it.copy(tags = it.tags + t) }
+        val new = splitTags(raw).filter { it !in _state.value.entry?.tags.orEmpty() }
+        if (new.isEmpty()) return
+        mutate { it.copy(tags = (it.tags + new).distinct()) }
     }
 
     fun removeTag(t: String) = mutate { it.copy(tags = it.tags - t) }
@@ -202,28 +207,42 @@ class EditorViewModel(
 
     /** Done: save and return at once; upload happens behind it. An empty new entry is simply dropped. */
     fun done() {
+        val s = _state.value
+        if (s.closed) return
         val e = currentEntry() ?: return
         val empty = e.text.isBlank() && e.attachments.isEmpty()
-        draftJob?.cancel()
-        viewModelScope.launch(Dispatchers.IO) {
+        _state.update { it.copy(closed = true) }
+        finish {
             if (empty) {
-                if (!_state.value.isNew) repo.deleteEntry(e.id)
-            } else if (_state.value.changed || _state.value.isNew) {
+                if (!s.isNew) repo.deleteEntry(e.id)
+            } else if (s.changed || s.isNew) {
                 repo.saveEntry(e.copy(editedAt = ZonedDateTime.now().toOffsetDateTime(), tags = e.tags.distinct()))
             }
-            repo.store.setState(DRAFT_KEY, null)
         }
-        _state.update { it.copy(closed = true) }
     }
 
     fun discard() {
-        draftJob?.cancel()
         val s = _state.value
-        viewModelScope.launch(Dispatchers.IO) {
+        if (s.closed) return
+        _state.update { it.copy(closed = true) }
+        finish {
             if (s.isNew) s.entry?.attachments?.forEach { repo.discardAttachment(it) }
+        }
+    }
+
+    /**
+     * Runs the last write and clears the draft. The screen closes at once, which cancels [viewModelScope], so this
+     * must not be cancellable; and a draft write already under way has to land first, or it would outlive the
+     * entry and come back as the next new entry.
+     */
+    private fun finish(write: () -> Unit) {
+        val pending = draftJob
+        pending?.cancel()
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            pending?.join()
+            write()
             repo.store.setState(DRAFT_KEY, null)
         }
-        _state.update { it.copy(closed = true) }
     }
 
     companion object {

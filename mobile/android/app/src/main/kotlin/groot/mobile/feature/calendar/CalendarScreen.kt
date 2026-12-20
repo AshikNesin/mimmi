@@ -104,6 +104,7 @@ fun CalendarRoute(viewModel: CalendarViewModel, thumb: (String?) -> File?, onOpe
             val m = YearMonth.now().minusMonths((NOW_PAGE - page).toLong())
             MonthGrid(m, if (m == state.month) state.days else emptySet()) { day ->
                 val list = state.entries.filter { it.time.toLocalDate() == day }
+                // One entry opens; several, or none yet, show the day with "Write on this day".
                 if (list.size == 1) onOpenEntry(list.first().id) else onOpenDay(day, list)
             }
         }
@@ -141,7 +142,7 @@ fun MonthGrid(month: YearMonth, days: Set<LocalDate>, onDay: (LocalDate) -> Unit
                                         .clip(CircleShape)
                                         .background(if (has) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.background)
                                         .then(if (isToday) Modifier.border(Dims.todayRing, Brand.accent, CircleShape) else Modifier)
-                                        .clickable(enabled = has, role = Role.Button) { onDay(d) }
+                                        .clickable(enabled = !d.isAfter(today), role = Role.Button) { onDay(d) }
                                         .semantics { contentDescription = label },
                                     contentAlignment = Alignment.Center,
                                 ) {

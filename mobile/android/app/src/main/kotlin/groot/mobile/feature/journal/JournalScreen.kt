@@ -212,9 +212,7 @@ fun PromptCard(prompt: String, onWrite: () -> Unit, onShuffle: () -> Unit) {
         Text(
             prompt,
             style = Type.h3,
-            modifier = Modifier
-                .heightIn(min = S.touchTarget)
-                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.prompt_write), onClick = onWrite),
+            modifier = Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.prompt_write), onClick = onWrite),
         )
         TextButton(onClick = onWrite, contentPadding = PaddingValues()) {
             Text(stringResource(R.string.prompt_write), color = Brand.accent)

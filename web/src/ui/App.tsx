@@ -9,6 +9,7 @@ import { Main } from './Main'
 type Stage =
   | { s: 'boot' }
   | { s: 'token'; error?: string }
+  | { s: 'unreachable' }
   | { s: 'create'; masterKey: Uint8Array<ArrayBuffer>; recoveryKey: string }
   | { s: 'unlock'; keycheck: Uint8Array; error?: string }
   | { s: 'locked'; keys: Keys }
@@ -29,6 +30,8 @@ export function App() {
     const r = await sess.tryToken(token)
     if (r.kind === 'existing') setStage({ s: 'unlock', keycheck: r.keycheck })
     else if (r.kind === 'fresh') setStage({ s: 'create', ...(await sess.newKey()) })
+    // The saved token is still good as far as we know: offer to try again rather than ask for it.
+    else if (r.offline) setStage({ s: 'unreachable' })
     else setStage({ s: 'token', error: r.message })
   }, [])
 
@@ -84,6 +87,38 @@ export function App() {
         else if (r.kind === 'fresh') setStage({ s: 'create', ...(await session.newKey()) })
         else setStage({ s: 'token', error: r.message })
       }} />
+    case 'unreachable':
+      return (
+        <div className="center">
+          <div className="signin">
+            <h1>Mimmi</h1>
+            <p className="error" role="alert">
+              Can’t reach your server. Is Tailscale on?
+            </p>
+            <div className="row">
+              <button
+                className="btn primary"
+                autoFocus
+                onClick={async () => {
+                  setStage({ s: 'boot' })
+                  await start(session)
+                }}
+              >
+                Try again
+              </button>
+              <button
+                className="btn ghost"
+                onClick={async () => {
+                  await session.forget()
+                  setStage({ s: 'token' })
+                }}
+              >
+                Use a different token
+              </button>
+            </div>
+          </div>
+        </div>
+      )
     case 'create':
       return <CreateCard recoveryKey={stage.recoveryKey} onCreate={async (remember) => open(await session.create(stage.masterKey, remember)).then(() => undefined)} />
     case 'unlock':

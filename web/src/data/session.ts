@@ -10,7 +10,7 @@ import { Diary } from './diary'
 const TOKEN = 'token'
 const KEYS = 'keys'
 
-export type TokenResult = { kind: 'fresh' } | { kind: 'existing'; keycheck: Uint8Array } | { kind: 'error'; message: string }
+export type TokenResult = { kind: 'fresh' } | { kind: 'existing'; keycheck: Uint8Array } | { kind: 'error'; message: string; offline?: boolean }
 
 export class Session {
   private constructor(readonly cache: Cache) {}
@@ -36,7 +36,7 @@ export class Session {
       return keycheck ? { kind: 'existing', keycheck } : { kind: 'fresh' }
     } catch (e) {
       if (e instanceof HttpError && e.status === 401) return { kind: 'error', message: 'The server didn’t accept that token.' }
-      if (e instanceof OfflineError) return { kind: 'error', message: 'Can’t reach the server. Is Tailscale on?' }
+      if (e instanceof OfflineError) return { kind: 'error', message: 'Can’t reach the server. Is Tailscale on?', offline: true }
       return { kind: 'error', message: 'That address answered, but it isn’t a Mimmi server.' }
     }
   }

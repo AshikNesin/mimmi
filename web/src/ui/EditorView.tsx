@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { addMedia, kindOf } from '../data/media'
-import { blobIds, isoLocal, localTz, newId, normalizeTag, type Attachment, type Entry } from '../data/model'
+import { blobIds, CONFLICT_TAG, isoLocal, localTz, newId, normalizeTag, type Attachment, type Entry } from '../data/model'
 import { draftFromPrompt } from '../data/prompts'
 import { title } from '../data/text'
 import { bytes, Confirm, duration, Thumb, useDiary } from './common'
@@ -38,7 +38,7 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
   const [preview, setPreview] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, setConfirm] = useState<'discard' | 'delete' | null>(null)
   const [drag, setDrag] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
   const pendingSel = useRef<[number, number] | null>(null)
@@ -143,7 +143,7 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
     return () => window.removeEventListener('keydown', on)
   }, [])
 
-  const tagSuggestions = useMemo(() => diary.tagCounts(null).map(([t]) => t), [diary, diary.version]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tagSuggestions = useMemo(() => diary.tagCounts(null).map(([t]) => t).filter((t) => t !== CONFLICT_TAG), [diary, diary.version]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!entry) return <div className="page muted">Opening…</div>
 
@@ -184,7 +184,7 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
     const entry = cur.current!
     const empty = entry.text.trim() === '' && entry.attachments.length === 0
     if (empty) {
-      if (original) setConfirm(true)
+      if (original) setConfirm('delete')
       else await discard()
       return
     }
@@ -205,7 +205,7 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
     leave(original ? { view: 'journal', entry: original.id } : { view: 'journal' })
   }
 
-  const close = () => (changed ? setConfirm(true) : discard())
+  const close = () => (changed ? setConfirm('discard') : discard())
 
   keys.current = { done: () => void done(), close }
 
@@ -400,22 +400,30 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
           </div>
         </div>
       </div>
-      {confirm && (
-        <Confirm
-          title={entry.text.trim() === '' && original ? 'Delete this entry?' : 'Discard this entry?'}
-          text={entry.text.trim() === '' && original ? 'The text is empty. Delete the entry from all your devices?' : 'What you’ve written here will be lost.'}
-          action={entry.text.trim() === '' && original ? 'Delete' : 'Discard'}
-          onClose={() => setConfirm(false)}
-          onConfirm={async () => {
-            if (entry.text.trim() === '' && original && entry.attachments.length === 0) {
+      {confirm &&
+        (confirm === 'delete' && original ? (
+          // Done on an entry emptied out: that is a delete, and says so.
+          <Confirm
+            title="Delete this entry?"
+            text="It’s empty now. Delete it from all your devices?"
+            action="Delete"
+            onClose={() => setConfirm(null)}
+            onConfirm={async () => {
               closing.current = true
               await diary.remove(original.id)
               await diary.clearDraft()
               go({ view: 'journal' }, true)
-            } else await discard()
-          }}
-        />
-      )}
+            }}
+          />
+        ) : (
+          <Confirm
+            title={original ? 'Discard your changes?' : 'Discard this entry?'}
+            text={original ? 'The entry stays as it was before you started editing.' : 'What you’ve written here will be lost.'}
+            action="Discard"
+            onClose={() => setConfirm(null)}
+            onConfirm={discard}
+          />
+        ))}
     </div>
   )
 }

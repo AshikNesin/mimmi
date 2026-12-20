@@ -151,7 +151,7 @@ function SyncLine() {
   let text = 'Encrypted'
   let warn = false
   if (s.error === 'offline') [text, warn] = ['Can’t reach your server. Is Tailscale on?', true]
-  else if (s.error === 'unauthorized') [text, warn] = ['Token rejected. Sign in again in Settings.', true]
+  else if (s.error === 'unauthorized') [text, warn] = ['Token rejected. In Settings, forget this browser and sign in again.', true]
   else if (s.error === 'server') [text, warn] = ['Server error · retrying', true]
   else if (s.running) text = 'Encrypted · syncing…'
   else if (s.pending) text = `Encrypted · ${s.pending} waiting to upload`

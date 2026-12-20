@@ -224,14 +224,14 @@ fun EditorScreen(
     onPlaceHere: (Attachment) -> Unit,
 ) {
     val entry = state.entry ?: return
-    var confirmDiscard by remember { mutableStateOf(false) }
-    var journalSheet by remember { mutableStateOf(false) }
-    var photoSheet by remember { mutableStateOf(false) }
-    var videoSheet by remember { mutableStateOf(false) }
-    var tagSheet by remember { mutableStateOf(false) }
-    var placeSheet by remember { mutableStateOf(false) }
-    var datePicker by remember { mutableStateOf(false) }
-    var timePickerFor by remember { mutableStateOf<LocalDate?>(null) }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    var journalSheet by rememberSaveable { mutableStateOf(false) }
+    var photoSheet by rememberSaveable { mutableStateOf(false) }
+    var videoSheet by rememberSaveable { mutableStateOf(false) }
+    var tagSheet by rememberSaveable { mutableStateOf(false) }
+    var placeSheet by rememberSaveable { mutableStateOf(false) }
+    var datePicker by rememberSaveable { mutableStateOf(false) }
+    var timePickerFor by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val focus = remember { FocusRequester() }
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val styling = remember(dim) { EditorStyling(dim) }
@@ -241,7 +241,7 @@ fun EditorScreen(
     val close = { if (state.changed) confirmDiscard = true else onDiscard() }
     BackHandler(onBack = close)
     // Done on a saved entry with nothing left in it deletes it, so it asks first.
-    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val emptied = !state.isNew && state.text.text.isBlank() && state.entry?.attachments.isNullOrEmpty()
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().imePadding()) {
@@ -477,7 +477,7 @@ fun FormatToolbar(onFormat: (Format) -> Unit, onPhoto: (() -> Unit)?, onVideo: (
 
 @Composable
 fun TagSheet(current: List<String>, all: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit, onDismiss: () -> Unit) {
-    var input by remember { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf("") }
     // Closing the sheet keeps a tag that was typed but not yet confirmed.
     MimmiSheet({ onAdd(input); onDismiss() }, stringResource(R.string.tags)) {
         Column(Modifier.padding(horizontal = S.xl), verticalArrangement = Arrangement.spacedBy(S.md)) {
@@ -517,7 +517,7 @@ fun TagSheet(current: List<String>, all: List<String>, onAdd: (String) -> Unit, 
 
 @Composable
 fun PlaceSheet(current: String, recent: List<String>, onSet: (String) -> Unit, onDismiss: () -> Unit) {
-    var input by remember { mutableStateOf(current) }
+    var input by rememberSaveable { mutableStateOf(current) }
     MimmiSheet({ onSet(input); onDismiss() }, stringResource(R.string.place)) {
         Column(Modifier.padding(horizontal = S.xl), verticalArrangement = Arrangement.spacedBy(S.sm)) {
             OutlinedTextField(

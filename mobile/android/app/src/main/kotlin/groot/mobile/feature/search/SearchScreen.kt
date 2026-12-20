@@ -167,9 +167,9 @@ fun SearchRoute(viewModel: SearchViewModel, initialTag: String?, onBack: () -> U
         viewModel.update { it.copy(text = v) }
     }
     val focus = remember { FocusRequester() }
-    var journalSheet by remember { mutableStateOf(false) }
-    var tagSheet by remember { mutableStateOf(false) }
-    var dates by remember { mutableStateOf(false) }
+    var journalSheet by rememberSaveable { mutableStateOf(false) }
+    var tagSheet by rememberSaveable { mutableStateOf(false) }
+    var dates by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (initialTag != null) viewModel.update { it.copy(tag = initialTag) } else runCatching { focus.requestFocus() }
     }

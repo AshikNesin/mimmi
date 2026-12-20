@@ -29,6 +29,10 @@ const CURSOR = 'cursor'
 const LAST_SYNC = 'last_sync_at'
 const DRAFT = 'draft'
 
+function draftKey(slot: string): string {
+  return slot === 'new' ? DRAFT : `${DRAFT}:${slot}`
+}
+
 export class Diary {
   readonly entries = new Map<string, Entry>()
   readonly journals = new Map<string, Journal>()
@@ -374,17 +378,25 @@ export class Diary {
 
   // ---------- draft (E7) ----------
 
-  private draftGen = 0
+  // One draft for a new entry and one for each saved entry being edited, so neither can replace the other.
+  private draftGen = new Map<string, number>()
 
-  async saveDraft(d: unknown) {
-    const gen = ++this.draftGen
-    const data = await encryptRecord(this.keys, DRAFT, JSON.stringify(d))
-    // A newer draft, or a clear, came in while this one was being encrypted: it must not land after them.
-    if (gen === this.draftGen) await this.cache.setState(DRAFT, data)
+  private bump(key: string): number {
+    const gen = (this.draftGen.get(key) ?? 0) + 1
+    this.draftGen.set(key, gen)
+    return gen
   }
 
-  async loadDraft<T>(): Promise<T | null> {
-    const data = await this.cache.getState<Uint8Array>(DRAFT)
+  async saveDraft(d: unknown, slot = 'new') {
+    const key = draftKey(slot)
+    const gen = this.bump(key)
+    const data = await encryptRecord(this.keys, DRAFT, JSON.stringify(d))
+    // A newer draft, or a clear, came in while this one was being encrypted: it must not land after them.
+    if (gen === this.draftGen.get(key)) await this.cache.setState(key, data)
+  }
+
+  async loadDraft<T>(slot = 'new'): Promise<T | null> {
+    const data = await this.cache.getState<Uint8Array>(draftKey(slot))
     if (!data) return null
     try {
       return JSON.parse(await decryptRecord(this.keys, DRAFT, data)) as T
@@ -393,9 +405,10 @@ export class Diary {
     }
   }
 
-  async clearDraft() {
-    this.draftGen++
-    await this.cache.deleteState(DRAFT)
+  async clearDraft(slot = 'new') {
+    const key = draftKey(slot)
+    this.bump(key)
+    await this.cache.deleteState(key)
   }
 
   // ---------- queries ----------

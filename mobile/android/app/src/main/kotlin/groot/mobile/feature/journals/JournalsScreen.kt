@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,11 +91,31 @@ private sealed interface Dialog {
 @Composable
 fun JournalsRoute(viewModel: JournalsViewModel, onBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var dialog by remember { mutableStateOf<Dialog?>(null) }
+    // Kept as a kind and a journal id, so an open sheet survives a rotation.
+    var shown by rememberSaveable { mutableStateOf<Pair<String, String?>?>(null) }
+    fun show(d: Dialog?) {
+        shown = when (d) {
+            null -> null
+            Dialog.Add -> "add" to null
+            is Dialog.Edit -> "edit" to d.j.id
+            is Dialog.Menu -> "menu" to d.j.id
+            is Dialog.Delete -> "delete" to d.j.id
+        }
+    }
+    val dialog: Dialog? = shown?.let { (kind, id) ->
+        val j = state.journals.firstOrNull { it.id == id }
+        when {
+            kind == "add" -> Dialog.Add
+            j == null -> null
+            kind == "edit" -> Dialog.Edit(j)
+            kind == "menu" -> Dialog.Menu(j)
+            else -> Dialog.Delete(j)
+        }
+    }
     Scaffold(
         topBar = {
             GrootTopBar(stringResource(R.string.journals), onNavigateUp = onBack) {
-                IconButton(onClick = { dialog = Dialog.Add }) { Icon(AppIcons.plus, stringResource(R.string.add_journal), tint = Brand.accent) }
+                IconButton(onClick = { show(Dialog.Add) }) { Icon(AppIcons.plus, stringResource(R.string.add_journal), tint = Brand.accent) }
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -105,7 +126,7 @@ fun JournalsRoute(viewModel: JournalsViewModel, onBack: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = S.touchTarget)
-                        .clickable(role = Role.Button) { dialog = Dialog.Menu(j) }
+                        .clickable(role = Role.Button) { show(Dialog.Menu(j)) }
                         .padding(horizontal = S.lg, vertical = S.md),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(S.md),
@@ -113,30 +134,30 @@ fun JournalsRoute(viewModel: JournalsViewModel, onBack: () -> Unit) {
                     JournalDot(j.color)
                     Text(j.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Text((state.counts[j.id] ?: 0).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    IconButton(onClick = { dialog = Dialog.Menu(j) }) { Icon(AppIcons.more, stringResource(R.string.more)) }
+                    IconButton(onClick = { show(Dialog.Menu(j)) }) { Icon(AppIcons.more, stringResource(R.string.more)) }
                 }
             }
         }
     }
     when (val d = dialog) {
         null -> Unit
-        Dialog.Add -> JournalEditSheet(null, onSave = { n, c -> viewModel.add(n, c) }) { dialog = null }
-        is Dialog.Edit -> JournalEditSheet(d.j, onSave = { n, c -> viewModel.update(d.j.copy(name = n.trim().ifEmpty { d.j.name }, color = c)) }) { dialog = null }
-        is Dialog.Menu -> MimmiSheet({ dialog = null }, d.j.name) {
-            SheetRow(stringResource(R.string.rename_and_colour), { dialog = Dialog.Edit(d.j) }, leading = { Icon(AppIcons.edit, null) })
+        Dialog.Add -> JournalEditSheet(null, onSave = { n, c -> viewModel.add(n, c) }) { show(null) }
+        is Dialog.Edit -> JournalEditSheet(d.j, onSave = { n, c -> viewModel.update(d.j.copy(name = n.trim().ifEmpty { d.j.name }, color = c)) }) { show(null) }
+        is Dialog.Menu -> MimmiSheet({ show(null) }, d.j.name) {
+            SheetRow(stringResource(R.string.rename_and_colour), { show(Dialog.Edit(d.j)) }, leading = { Icon(AppIcons.edit, null) })
             if (d.j.id != state.journals.firstOrNull()?.id) {
-                SheetRow(stringResource(R.string.move_up), { viewModel.move(d.j.id, -1); dialog = null }, leading = { Icon(AppIcons.chevronDown, null, Modifier.rotate(180f)) })
+                SheetRow(stringResource(R.string.move_up), { viewModel.move(d.j.id, -1); show(null) }, leading = { Icon(AppIcons.chevronDown, null, Modifier.rotate(180f)) })
             }
             if (d.j.id != state.journals.lastOrNull()?.id) {
-                SheetRow(stringResource(R.string.move_down), { viewModel.move(d.j.id, 1); dialog = null }, leading = { Icon(AppIcons.chevronDown, null) })
+                SheetRow(stringResource(R.string.move_down), { viewModel.move(d.j.id, 1); show(null) }, leading = { Icon(AppIcons.chevronDown, null) })
             }
             if (state.journals.size > 1) {
-                SheetRow(stringResource(R.string.delete), { dialog = Dialog.Delete(d.j) }, leading = { Icon(AppIcons.trash, null, tint = Brand.danger) }, color = Brand.danger)
+                SheetRow(stringResource(R.string.delete), { show(Dialog.Delete(d.j)) }, leading = { Icon(AppIcons.trash, null, tint = Brand.danger) }, color = Brand.danger)
             }
         }
         is Dialog.Delete -> {
             val n = state.counts[d.j.id] ?: 0
-            MimmiSheet({ dialog = null }, stringResource(R.string.delete_journal_title, d.j.name)) {
+            MimmiSheet({ show(null) }, stringResource(R.string.delete_journal_title, d.j.name)) {
                 // An empty journal has nothing to move: one plain Delete.
                 if (n > 0) {
                     Text(
@@ -146,12 +167,12 @@ fun JournalsRoute(viewModel: JournalsViewModel, onBack: () -> Unit) {
                         modifier = Modifier.padding(horizontal = S.xl, vertical = S.sm),
                     )
                     state.journals.filter { it.id != d.j.id }.forEach { other ->
-                        SheetRow(stringResource(R.string.move_entries_to, other.name), { viewModel.delete(d.j.id, other.id); dialog = null }, leading = { JournalDot(other.color) })
+                        SheetRow(stringResource(R.string.move_entries_to, other.name), { viewModel.delete(d.j.id, other.id); show(null) }, leading = { JournalDot(other.color) })
                     }
                 }
                 SheetRow(
                     if (n > 0) pluralStringResource(R.plurals.delete_with_entries, n, n) else stringResource(R.string.delete_journal),
-                    { viewModel.delete(d.j.id, null); dialog = null },
+                    { viewModel.delete(d.j.id, null); show(null) },
                     leading = { Icon(AppIcons.trash, null, tint = Brand.danger) },
                     color = Brand.danger,
                 )
@@ -162,8 +183,8 @@ fun JournalsRoute(viewModel: JournalsViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun JournalEditSheet(journal: Journal?, onSave: (String, String) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf(journal?.name.orEmpty()) }
-    var color by remember { mutableStateOf(journal?.color ?: JournalColors.first()) }
+    var name by rememberSaveable { mutableStateOf(journal?.name.orEmpty()) }
+    var color by rememberSaveable { mutableStateOf(journal?.color ?: JournalColors.first()) }
     MimmiSheet(onDismiss, stringResource(if (journal == null) R.string.add_journal else R.string.rename_and_colour)) {
         Column(Modifier.padding(horizontal = S.xl), verticalArrangement = Arrangement.spacedBy(S.lg)) {
             OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())

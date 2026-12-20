@@ -13,6 +13,14 @@ import { go, leave } from './route'
 interface Draft {
   for: string // 'new' or an entry id
   entry: Entry
+  /** The saved entry as it was when editing began. */
+  base?: Entry
+}
+
+/** Whether two versions of an entry say different things; when it was last edited does not count. */
+function differs(a: Entry, b: Entry): boolean {
+  const c = (e: Entry) => JSON.stringify({ ...e, edited_at: '' })
+  return c(a) !== c(b)
 }
 
 function blank(journal: string): Entry {
@@ -44,6 +52,8 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
   const pendingSel = useRef<[number, number] | null>(null)
   const added = useRef(new Set<string>())
   const initial = useRef<string>('')
+  // The saved entry as it was when editing began. `original` follows sync, so a change from another device shows as a difference.
+  const base = useRef<Entry | null>(null)
   const cur = useRef<Entry | null>(null)
   const closing = useRef(false)
   const sized = useRef<string | null>(null)
@@ -53,7 +63,7 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
   useEffect(() => {
     let live = true
     ;(async () => {
-      const d = await diary.loadDraft<Draft>()
+      const d = await diary.loadDraft<Draft>(slot)
       let e: Entry
       if (d && d.for === slot && (!template && !prompt && !date)) e = d.entry
       else if (original) e = structuredClone(original)
@@ -73,6 +83,7 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
         }
       }
       if (!live) return
+      base.current = original ? ((e === d?.entry && d.base) || structuredClone(original)) : null
       // What this page started as: the saved entry, or the untouched template, prompt or blank page.
       initial.current = JSON.stringify(original ?? (d && d.for === slot && e === d.entry ? blank(e.journal) : e))
       setEntry(e)
@@ -88,7 +99,7 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
   useEffect(() => {
     if (!entry) return
     // Not once the entry is being saved or discarded: a late write would bring it back as the next new entry.
-    const t = setTimeout(() => closing.current || void diary.saveDraft({ for: slot, entry } satisfies Draft), 400)
+    const t = setTimeout(() => closing.current || void diary.saveDraft({ for: slot, entry, ...(base.current ? { base: base.current } : {}) } satisfies Draft, slot), 400)
     return () => clearTimeout(t)
   }, [diary, entry, slot])
 
@@ -153,7 +164,7 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
     setEntry(cur.current)
   }
   const comparable = (e: Entry) => JSON.stringify({ ...e, id: '', created_at: original ? e.created_at : '', edited_at: '' })
-  const changed = original ? JSON.stringify(original) !== JSON.stringify(entry) : comparable(JSON.parse(initial.current)) !== comparable(entry)
+  const changed = original ? JSON.stringify(base.current ?? original) !== JSON.stringify(entry) : comparable(JSON.parse(initial.current)) !== comparable(entry)
 
   /** Replaces the text through the browser's own editing, so Ctrl+Z undoes toolbar actions like typing. */
   const write = (r: ed.Edit) => {
@@ -188,20 +199,31 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
       else await discard()
       return
     }
+    // Nothing was changed: leave the saved entry alone, including a newer version that came in from another device.
+    if (base.current && JSON.stringify(base.current) === JSON.stringify(entry)) {
+      await discard()
+      return
+    }
     closing.current = true
     const saved: Entry = { ...entry, tags: [...new Set(entry.tags.map(normalizeTag).filter(Boolean))], edited_at: isoLocal(new Date()) }
     // Drop files of attachments removed while editing that nothing else uses.
     const keep = new Set(blobIds(saved))
     for (const b of added.current) if (!keep.has(b)) await diary.dropOutbox(b)
+    // Another device changed this entry while it was open here. This edit is saved, and theirs is kept beside it
+    // as a conflicted copy, the same as when two saves meet at the server: nothing written is lost.
+    const theirs = diary.entries.get(saved.id)
+    if (theirs && base.current && differs(theirs, base.current) && differs(theirs, saved)) {
+      await diary.save({ ...structuredClone(theirs), id: newId(), tags: [...new Set([...theirs.tags, CONFLICT_TAG])] })
+    }
     await diary.save(saved)
-    await diary.clearDraft()
+    await diary.clearDraft(slot)
     go({ view: 'journal', entry: saved.id }, true)
   }
 
   const discard = async () => {
     closing.current = true
     for (const b of added.current) await diary.dropOutbox(b)
-    await diary.clearDraft()
+    await diary.clearDraft(slot)
     leave(original ? { view: 'journal', entry: original.id } : { view: 'journal' })
   }
 
@@ -410,9 +432,11 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
             onClose={() => setConfirm(null)}
             onConfirm={async () => {
               closing.current = true
-              await diary.remove(original.id)
-              await diary.clearDraft()
-              go({ view: 'journal' }, true)
+              // Changed on another device meanwhile: that version is kept rather than deleted unseen.
+              const kept = base.current && differs(original, base.current)
+              if (!kept) await diary.remove(original.id)
+              await diary.clearDraft(slot)
+              go(kept ? { view: 'journal', entry: original.id } : { view: 'journal' }, true)
             }}
           />
         ) : (

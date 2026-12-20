@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,9 +64,10 @@ class TagsViewModel(private val repo: DiaryRepository) : ViewModel() {
 @Composable
 fun TagsRoute(viewModel: TagsViewModel, onBack: () -> Unit, onFilter: (String) -> Unit) {
     val tags by viewModel.tags.collectAsStateWithLifecycle()
-    var menu by remember { mutableStateOf<TagCount?>(null) }
-    var rename by remember { mutableStateOf<TagCount?>(null) }
-    var delete by remember { mutableStateOf<TagCount?>(null) }
+    // Kept by tag, so an open menu, rename or question survives a rotation.
+    var menuTag by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameTag by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteTag by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(topBar = { GrootTopBar(stringResource(R.string.tags), onNavigateUp = onBack) }, containerColor = MaterialTheme.colorScheme.background) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad)) {
             if (tags.isEmpty()) item { EmptyState(stringResource(R.string.tags_empty)) }
@@ -76,35 +78,35 @@ fun TagsRoute(viewModel: TagsViewModel, onBack: () -> Unit, onFilter: (String) -
                 ) {
                     Text("#${t.tag}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Text(t.count.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    IconButton(onClick = { menu = t }) { Icon(AppIcons.more, stringResource(R.string.more)) }
+                    IconButton(onClick = { menuTag = t.tag }) { Icon(AppIcons.more, stringResource(R.string.more)) }
                 }
             }
         }
     }
-    menu?.let { t ->
-        MimmiSheet({ menu = null }, "#${t.tag}") {
-            SheetRow(stringResource(R.string.rename), { menu = null; rename = t }, leading = { Icon(AppIcons.edit, null) })
-            SheetRow(stringResource(R.string.delete), { menu = null; delete = t }, leading = { Icon(AppIcons.trash, null, tint = Brand.danger) }, color = Brand.danger)
+    tags.firstOrNull { it.tag == menuTag }?.let { t ->
+        MimmiSheet({ menuTag = null }, "#${t.tag}") {
+            SheetRow(stringResource(R.string.rename), { menuTag = null; renameTag = t.tag }, leading = { Icon(AppIcons.edit, null) })
+            SheetRow(stringResource(R.string.delete), { menuTag = null; deleteTag = t.tag }, leading = { Icon(AppIcons.trash, null, tint = Brand.danger) }, color = Brand.danger)
         }
     }
-    rename?.let { t ->
-        var name by remember(t) { mutableStateOf(t.tag) }
-        MimmiSheet({ rename = null }, stringResource(R.string.rename_tag)) {
+    tags.firstOrNull { it.tag == renameTag }?.let { t ->
+        var name by rememberSaveable(t.tag) { mutableStateOf(t.tag) }
+        MimmiSheet({ renameTag = null }, stringResource(R.string.rename_tag)) {
             Column(Modifier.padding(horizontal = S.xl), verticalArrangement = Arrangement.spacedBy(S.lg)) {
                 OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text(pluralStringResource(R.plurals.tag_rewrite, t.count, t.count), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 // "#" or "," alone normalises to nothing, which would delete the tag instead of renaming it.
-                AccentButton(stringResource(R.string.save), { viewModel.rename(t.tag, name); rename = null }, enabled = normalizeTag(name).let { it.isNotEmpty() && it != t.tag })
+                AccentButton(stringResource(R.string.save), { viewModel.rename(t.tag, name); renameTag = null }, enabled = normalizeTag(name).let { it.isNotEmpty() && it != t.tag })
             }
         }
     }
-    delete?.let { t ->
+    tags.firstOrNull { it.tag == deleteTag }?.let { t ->
         ConfirmDialog(
             title = stringResource(R.string.delete_tag_title, t.tag),
             text = pluralStringResource(R.plurals.delete_tag_text, t.count, t.count),
             confirm = stringResource(R.string.delete),
             onConfirm = { viewModel.delete(t.tag) },
-            onDismiss = { delete = null },
+            onDismiss = { deleteTag = null },
         )
     }
 }

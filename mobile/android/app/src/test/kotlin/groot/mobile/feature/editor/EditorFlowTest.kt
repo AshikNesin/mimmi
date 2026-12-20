@@ -247,4 +247,60 @@ class EditorFlowTest {
         await { store.entry(e.id)?.text == "Saved text, and more" }
         assertEquals(1, store.allEntries().size)
     }
+
+    @Test
+    fun `a change from another device while editing is kept as a conflicted copy`() {
+        val e = Entry.blank(journal.id).copy(text = "Morning")
+        store.saveEntry(e, dirty = false, serverRev = 1)
+        open(e.id)
+        field().performTextReplacement("Morning, from the phone")
+        // A sync pulls the other device's edit while the editor is open.
+        store.saveEntry(e.copy(text = "Morning, from the laptop"), dirty = false, serverRev = 2)
+        compose.onNodeWithText("Done").performClick()
+        await { store.entry(e.id)?.text == "Morning, from the phone" }
+        await { store.allEntries().size == 2 }
+        val copy = store.allEntries().first { it.id != e.id }
+        assertEquals("Morning, from the laptop", copy.text)
+        assertTrue("conflicted-copy" in copy.tags)
+    }
+
+    @Test
+    fun `saving an entry nobody else touched makes no copy`() {
+        val e = Entry.blank(journal.id).copy(text = "Morning")
+        store.saveEntry(e, dirty = false, serverRev = 1)
+        open(e.id)
+        field().performTextReplacement("Morning, edited")
+        compose.onNodeWithText("Done").performClick()
+        await { store.entry(e.id)?.text == "Morning, edited" }
+        assertEquals(1, store.allEntries().size)
+        assertFalse("draft_base" in store.entry(e.id)!!.toJson().toString())
+    }
+
+    @Test
+    fun `a draft of a saved entry does not show up in a new entry or another entry`() {
+        val a = Entry.blank(journal.id).copy(text = "Entry A")
+        val b = Entry.blank(journal.id).copy(text = "Entry B")
+        store.saveEntry(a, dirty = false, serverRev = 1)
+        store.saveEntry(b, dirty = false, serverRev = 1)
+        val editing = open(a.id)
+        field().performTextReplacement("Entry A, half written")
+        await { store.getState(EditorViewModel.DRAFT_KEY + ":" + a.id) != null }
+        // The app is killed here. A new entry and entry B start clean; A's words are still there for A.
+        fun fresh(id: String?): EditorViewModel {
+            val vm = EditorViewModel(repo, id, null, null, null)
+            // Not on screen, so nothing but the test moves the main thread along for it.
+            repeat(500) {
+                if (vm.state.value.loaded) return vm
+                Thread.sleep(10)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            }
+            throw AssertionError("the editor did not load")
+        }
+        assertEquals("", fresh(null).state.value.text.text)
+        assertEquals("Entry B", fresh(b.id).state.value.text.text)
+        val again = fresh(a.id)
+        assertEquals("Entry A, half written", again.state.value.text.text)
+        assertTrue(again.state.value.changed)
+        editing.discard()
+    }
 }

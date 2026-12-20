@@ -30,6 +30,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -173,7 +175,7 @@ fun MainShell(
                     }
                     Tab.Calendar -> {
                         val vm: CalendarViewModel = viewModel(factory = factory { CalendarViewModel(repo) })
-                        CalendarRoute(vm, thumb, onOpenEntry) { d, _ -> day = d.toString() }
+                        CalendarRoute(vm, thumb, onOpenEntry, onTag = { t -> journalVm.setTag(t); tab = Tab.Journal }) { d, _ -> day = d.toString() }
                     }
                     Tab.Media -> {
                         val vm: MediaViewModel = viewModel(factory = factory { MediaViewModel(repo) })
@@ -216,7 +218,10 @@ fun MainShell(
     }
     day?.let { d ->
         val date = LocalDate.parse(d)
-        val entries = repo.store.entries(groot.mobile.data.db.DiaryStore.Filter(journal = repo.selectedJournal(), date = date))
+        // Read off the main thread; the sheet opens once the day's entries are known.
+        val entries = produceState<List<EntrySummary>?>(null, d) {
+            value = withContext(Dispatchers.IO) { repo.store.entries(groot.mobile.data.db.DiaryStore.Filter(journal = repo.selectedJournal(), date = date)) }
+        }.value ?: return
         DaySheet(date, entries, { id -> day = null; onOpenEntry(id) }, { day = null; onNew(Routes.editor(date = date)) }) { day = null }
     }
 }

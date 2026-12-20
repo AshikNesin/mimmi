@@ -86,7 +86,7 @@ private const val NOW_PAGE = PAGES - 1
 /** Month grid, Monday first; days with entries filled, today ringed; swipe between months; the month's entries below (B3). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CalendarRoute(viewModel: CalendarViewModel, thumb: (String?) -> File?, onOpenEntry: (String) -> Unit, onOpenDay: (LocalDate, List<EntrySummary>) -> Unit) {
+fun CalendarRoute(viewModel: CalendarViewModel, thumb: (String?) -> File?, onOpenEntry: (String) -> Unit, onTag: (String) -> Unit = {}, onOpenDay: (LocalDate, List<EntrySummary>) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pager = rememberPagerState(initialPage = NOW_PAGE) { PAGES }
     val scope = rememberCoroutineScope()
@@ -109,7 +109,7 @@ fun CalendarRoute(viewModel: CalendarViewModel, thumb: (String?) -> File?, onOpe
             }
         }
         if (state.entries.isEmpty()) EmptyState(stringResource(R.string.calendar_empty))
-        state.entries.forEach { e -> EntryRow(e, null, thumb(e.thumbBlob), false, { onOpenEntry(e.id) }, {}) }
+        state.entries.forEach { e -> EntryRow(e, null, thumb(e.thumbBlob), false, { onOpenEntry(e.id) }, onTag) }
     }
 }
 

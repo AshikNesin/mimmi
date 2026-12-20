@@ -104,8 +104,9 @@ class TemplatesViewModel(private val repo: DiaryRepository) : ViewModel() {
 @Composable
 fun TemplatesRoute(viewModel: TemplatesViewModel, onBack: () -> Unit, onEdit: (String?) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var menu by remember { mutableStateOf<Template?>(null) }
-    var delete by remember { mutableStateOf<Template?>(null) }
+    // Kept by id, so an open menu or question survives a rotation.
+    var menuId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = {
             GrootTopBar(stringResource(R.string.templates), onNavigateUp = onBack) {
@@ -125,25 +126,25 @@ fun TemplatesRoute(viewModel: TemplatesViewModel, onBack: () -> Unit, onEdit: (S
                         Text(t.name, style = Type.listTitle)
                         Text(Markdown.strip(t.text).replace(Regex("""\s+"""), " ").trim(), style = Type.preview, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton(onClick = { menu = t }) { Icon(AppIcons.more, stringResource(R.string.more)) }
+                    IconButton(onClick = { menuId = t.id }) { Icon(AppIcons.more, stringResource(R.string.more)) }
                 }
             }
         }
     }
-    menu?.let { t ->
-        MimmiSheet({ menu = null }, t.name) {
-            SheetRow(stringResource(R.string.edit), { menu = null; onEdit(t.id) }, leading = { Icon(AppIcons.edit, null) })
+    state.templates.firstOrNull { it.id == menuId }?.let { t ->
+        MimmiSheet({ menuId = null }, t.name) {
+            SheetRow(stringResource(R.string.edit), { menuId = null; onEdit(t.id) }, leading = { Icon(AppIcons.edit, null) })
             if (t.id != state.templates.firstOrNull()?.id) {
-                SheetRow(stringResource(R.string.move_up), { viewModel.move(t.id, -1); menu = null }, leading = { Icon(AppIcons.chevronDown, null, Modifier.rotate(180f)) })
+                SheetRow(stringResource(R.string.move_up), { viewModel.move(t.id, -1); menuId = null }, leading = { Icon(AppIcons.chevronDown, null, Modifier.rotate(180f)) })
             }
             if (t.id != state.templates.lastOrNull()?.id) {
-                SheetRow(stringResource(R.string.move_down), { viewModel.move(t.id, 1); menu = null }, leading = { Icon(AppIcons.chevronDown, null) })
+                SheetRow(stringResource(R.string.move_down), { viewModel.move(t.id, 1); menuId = null }, leading = { Icon(AppIcons.chevronDown, null) })
             }
-            SheetRow(stringResource(R.string.delete), { menu = null; delete = t }, leading = { Icon(AppIcons.trash, null, tint = Brand.danger) }, color = Brand.danger)
+            SheetRow(stringResource(R.string.delete), { menuId = null; deleteId = t.id }, leading = { Icon(AppIcons.trash, null, tint = Brand.danger) }, color = Brand.danger)
         }
     }
-    delete?.let { t ->
-        ConfirmDialog(stringResource(R.string.delete_template_title, t.name), stringResource(R.string.delete_template_text), stringResource(R.string.delete), { viewModel.delete(t.id) }, { delete = null })
+    state.templates.firstOrNull { it.id == deleteId }?.let { t ->
+        ConfirmDialog(stringResource(R.string.delete_template_title, t.name), stringResource(R.string.delete_template_text), stringResource(R.string.delete), { viewModel.delete(t.id) }, { deleteId = null })
     }
 }
 
@@ -176,11 +177,11 @@ fun TemplateEditorRoute(viewModel: TemplatesViewModel, id: String?, onClose: () 
     } else {
         name.isNotBlank() || text.text.isNotBlank() || tags.isNotEmpty() || journal != null
     }
-    var confirmDiscard by remember { mutableStateOf(false) }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val close = { if (changed) confirmDiscard = true else onClose() }
     BackHandler(onBack = close)
-    var tagSheet by remember { mutableStateOf(false) }
-    var journalSheet by remember { mutableStateOf(false) }
+    var tagSheet by rememberSaveable { mutableStateOf(false) }
+    var journalSheet by rememberSaveable { mutableStateOf(false) }
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val styling = remember(dim) { EditorStyling(dim) }
 

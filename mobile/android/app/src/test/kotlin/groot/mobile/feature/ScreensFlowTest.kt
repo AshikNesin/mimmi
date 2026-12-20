@@ -92,7 +92,7 @@ class ScreensFlowTest {
 
     /** View models read and write on Dispatchers.IO, which the compose clock does not wait for. */
     private fun await(what: () -> Boolean) {
-        compose.waitUntil(5_000) {
+        compose.waitUntil(WAIT_MS) {
             Thread.sleep(10)
             what()
         }
@@ -270,3 +270,6 @@ class ScreensFlowTest {
         assertEquals(1, closed)
     }
 }
+
+/** Background saves are waited for in real time; a busy build machine can take many seconds over one. */
+private const val WAIT_MS = 30_000L

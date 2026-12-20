@@ -224,8 +224,15 @@ fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key) || !has(k
 
 fun JSONArray.strings(): List<String> = (0 until length()).map { getString(it) }
 
-/** Lowercase, trimmed, no leading '#' (DESIGN.md §8.3). */
-fun normalizeTag(t: String): String = t.trim().trimStart('#').trim().lowercase()
+/**
+ * Lowercase, trimmed, no leading '#', no commas, inner spaces joined with '-' (DESIGN.md §8.3); the same rule as
+ * `normalizeTag` in web/src/data/model.ts.
+ */
+fun normalizeTag(t: String): String =
+    t.replace(',', ' ').trim().trimStart('#').trim().replace(Regex("""\s+"""), "-").lowercase()
+
+/** The tags in what was typed into a tag field: split on spaces and commas, normalised, without repeats. */
+fun splitTags(typed: String): List<String> = typed.split(Regex("""[\s,]+""")).map(::normalizeTag).filter { it.isNotEmpty() }.distinct()
 
 /** Reads the record type without committing to a model. */
 fun recordType(o: JSONObject): String = o.optString("type")

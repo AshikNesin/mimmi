@@ -62,9 +62,29 @@ export function href(r: Route): string {
 
 export function go(r: Route, replace = false) {
   const h = href(r)
-  if (replace) history.replaceState(null, '', h)
+  if (replace) history.replaceState({ d: depth }, '', h)
   else location.hash = h
   if (replace) window.dispatchEvent(new HashChangeEvent('hashchange'))
+}
+
+// How many in-app steps back exist, kept in each history entry's state. A tab opened straight on #/new has
+// none, and history.back() there would leave Mimmi for whatever page came before.
+let depth = 0
+if (typeof window !== 'undefined') {
+  const d = (history.state as { d?: number } | null)?.d
+  if (typeof d === 'number') depth = d
+  else history.replaceState({ d: 0 }, '')
+  window.addEventListener('hashchange', () => {
+    const at = (history.state as { d?: number } | null)?.d
+    if (typeof at === 'number') depth = at // back, forward, or a replace
+    else history.replaceState({ d: ++depth }, '') // a new step
+  })
+}
+
+/** Back to where the user came from inside the app, or to `fallback` when there is nowhere to go back to. */
+export function leave(fallback: Route = { view: 'journal' }) {
+  if (depth > 0) history.back()
+  else go(fallback, true)
 }
 
 export function useRoute(): Route {

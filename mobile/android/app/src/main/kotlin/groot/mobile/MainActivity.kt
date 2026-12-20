@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import groot.kit.theme.GrootTheme
 import groot.mobile.feature.lock.LockScreen
 import groot.mobile.feature.share.SharedContent
 import groot.mobile.feature.lock.authenticate
+import groot.mobile.feature.lock.canAuthenticate
 import groot.mobile.navigation.AppNavHost
 import groot.mobile.ui.brand.BrandPalette
 import kotlinx.coroutines.delay
@@ -54,10 +56,10 @@ class MainActivity : FragmentActivity() {
                 Box(Modifier.fillMaxSize()) {
                     AppNavHost(
                         container = container,
-                        onAppLockChange = ::applySecure,
+                        onAppLockChange = ::setAppLock,
                         onViewKey = { allowed ->
-                            if (container.prefs.current.appLock) {
-                                authenticate(this@MainActivity, getString(R.string.key_view_title)) { ok -> if (ok) allowed() }
+                            if (container.prefs.current.appLock && canAuthenticate(this@MainActivity)) {
+                                confirmIdentity(getString(R.string.key_view_title)) { ok -> if (ok) allowed() }
                             } else {
                                 allowed()
                             }
@@ -67,7 +69,7 @@ class MainActivity : FragmentActivity() {
                         share = share,
                         onShareHandled = { share = null },
                     )
-                    if (locked) LockScreen(onUnlock = ::unlock)
+                    if (locked) LockScreen(onUnlock = ::unlock, onBack = { moveTaskToBack(true) })
                 }
             }
         }
@@ -109,12 +111,44 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun unlock() {
+        // The phone's screen lock was removed after app lock was turned on: there is nothing left to ask for, and
+        // staying locked would shut the owner out for good.
+        if (!canAuthenticate(this)) {
+            locked = false
+            return
+        }
+        confirmIdentity(getString(R.string.unlock_title)) { ok -> if (ok) locked = false }
+    }
+
+    /** One prompt at a time; leaving for the system's PIN screen does not count as backgrounding the app. */
+    private fun confirmIdentity(title: String, onResult: (Boolean) -> Unit) {
         if (authenticating) return
         authenticating = true
-        authenticate(this, getString(R.string.unlock_title)) { ok ->
+        authenticate(this, title) { ok ->
             authenticating = false
-            if (ok) locked = false
+            onResult(ok)
         }
+    }
+
+    /**
+     * Turning app lock on or off asks for the fingerprint, face or screen lock first, so it can only be switched
+     * on where it can be opened again, and only be switched off by the owner.
+     */
+    private fun setAppLock(on: Boolean) {
+        if (!canAuthenticate(this)) {
+            if (on) {
+                Toast.makeText(this, R.string.app_lock_needs_screen_lock, Toast.LENGTH_LONG).show()
+                return
+            }
+            applyAppLock(false)
+            return
+        }
+        confirmIdentity(getString(R.string.settings_app_lock)) { ok -> if (ok) applyAppLock(on) }
+    }
+
+    private fun applyAppLock(on: Boolean) {
+        container.prefs.update { it.copy(appLock = on) }
+        applySecure(on)
     }
 
     /** FLAG_SECURE keeps entries out of the recents thumbnail and screenshots while app lock is on (P5). */

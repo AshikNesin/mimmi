@@ -44,7 +44,7 @@ export default function ImportView() {
 
   return (
     <div className="page settings">
-      <h1 style={{ paddingLeft: 32 }}>Import from Day One</h1>
+      <h1 className="page-head">Import from Day One</h1>
       {stage.s === 'pick' && (
         <>
           <p className="muted">In Day One choose Settings › Import/Export › Export › JSON, then drop the .zip here. It’s read and encrypted in this browser; nothing is sent unencrypted.</p>

@@ -15,9 +15,12 @@ import groot.mobile.data.model.Attachment
 import groot.mobile.data.model.Entry
 import groot.mobile.data.model.Journal
 import groot.mobile.data.model.MediaKind
-import groot.mobile.data.model.normalizeTag
+import groot.mobile.data.model.newId
+import groot.mobile.data.model.splitTags
+import groot.mobile.data.sync.SyncEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,6 +69,13 @@ class EditorViewModel(
     val state: StateFlow<EditorState> = _state.asStateFlow()
     private var draftJob: Job? = null
 
+    /** Each saved entry keeps its own draft, apart from the one for a new entry, so neither can replace the other. */
+    private val draftKey = entryId?.let { "$DRAFT_KEY:$it" } ?: DRAFT_KEY
+
+    /** The saved entry as it was when editing began; Done compares the stored one with it to spot a change from elsewhere. */
+    private var base: Entry? = null
+    private var legacy = false
+
     init {
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) { load() }
@@ -75,7 +85,13 @@ class EditorViewModel(
 
     private fun load(): EditorState {
         val store = repo.store
-        val draft = store.getState(DRAFT_KEY)?.let { runCatching { Entry.fromJson(JSONObject(it)) }.getOrNull() }
+        fun read(key: String) = store.getState(key)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        // Versions before per-entry drafts kept every draft under the one key; one left there for this entry still counts.
+        val draftJson = read(draftKey) ?: read(DRAFT_KEY)?.takeIf { it.optString("id") == entryId }?.also { legacy = true }
+        // Taken out before parsing, so the remembered original never travels inside the entry itself.
+        val draftBase = draftJson?.optJSONObject(BASE)?.let { runCatching { Entry.fromJson(it) }.getOrNull() }
+        draftJson?.remove(BASE)
+        val draft = draftJson?.let { runCatching { Entry.fromJson(it) }.getOrNull() }
         val existing = entryId?.let { store.entry(it) }
         val entry: Entry
         var changed = false
@@ -83,7 +99,9 @@ class EditorViewModel(
             // A draft that survived the app being killed (E7).
             entry = draft
             changed = true
+            base = draftBase ?: store.entry(draft.id)
         } else if (existing != null) {
+            base = existing
             entry = existing
         } else {
             val template = templateId?.let { store.template(it) }
@@ -100,7 +118,8 @@ class EditorViewModel(
         }
         return EditorState(
             loaded = true,
-            isNew = existing == null,
+            // A restored draft can be of an entry that is already saved, even when no id was asked for.
+            isNew = store.entry(entry.id) == null,
             entry = entry,
             text = TextFieldValue(entry.text, TextRange(entry.text.length)),
             journals = store.journals(),
@@ -117,11 +136,13 @@ class EditorViewModel(
     }
 
     private fun scheduleDraft() {
+        // A photo that finishes importing after Done or Discard must not bring the draft back.
+        if (_state.value.closed) return
         draftJob?.cancel()
         draftJob = viewModelScope.launch(Dispatchers.IO) {
             delay(400)
             val e = currentEntry() ?: return@launch
-            repo.store.setState(DRAFT_KEY, e.toJson().toString())
+            repo.store.setState(draftKey, e.toJson().apply { base?.let { put(BASE, it.toJson()) } }.toString())
         }
     }
 
@@ -164,10 +185,11 @@ class EditorViewModel(
         e.copy(createdAt = z.toOffsetDateTime(), tz = zone.id)
     }
 
+    /** Adds every tag in [raw]: "walks, sea" is two tags, and a stray comma or '#' never ends up in one. */
     fun addTag(raw: String) {
-        val t = normalizeTag(raw)
-        if (t.isEmpty()) return
-        mutate { if (t in it.tags) it else it.copy(tags = it.tags + t) }
+        val new = splitTags(raw).filter { it !in _state.value.entry?.tags.orEmpty() }
+        if (new.isEmpty()) return
+        mutate { it.copy(tags = (it.tags + new).distinct()) }
     }
 
     fun removeTag(t: String) = mutate { it.copy(tags = it.tags - t) }
@@ -202,31 +224,56 @@ class EditorViewModel(
 
     /** Done: save and return at once; upload happens behind it. An empty new entry is simply dropped. */
     fun done() {
+        val s = _state.value
+        if (s.closed) return
         val e = currentEntry() ?: return
         val empty = e.text.isBlank() && e.attachments.isEmpty()
-        draftJob?.cancel()
-        viewModelScope.launch(Dispatchers.IO) {
+        _state.update { it.copy(closed = true) }
+        finish {
+            // Another device changed this entry while it was open here: nothing is lost (S6). This edit is saved,
+            // and the other one is kept beside it as a conflicted copy, the same as when two saves meet at the server.
+            val stored = repo.store.entry(e.id)
+            val theirs = stored?.takeIf { now -> base?.let { differs(now, it) } == true && differs(now, e) }
             if (empty) {
-                if (!_state.value.isNew) repo.deleteEntry(e.id)
-            } else if (_state.value.changed || _state.value.isNew) {
+                if (!s.isNew && theirs == null) repo.deleteEntry(e.id)
+            } else if (s.changed || s.isNew) {
+                theirs?.let { repo.saveEntry(it.copy(id = newId(), tags = (it.tags + SyncEngine.CONFLICT_TAG).distinct())) }
                 repo.saveEntry(e.copy(editedAt = ZonedDateTime.now().toOffsetDateTime(), tags = e.tags.distinct()))
             }
-            repo.store.setState(DRAFT_KEY, null)
         }
-        _state.update { it.copy(closed = true) }
     }
 
     fun discard() {
-        draftJob?.cancel()
         val s = _state.value
-        viewModelScope.launch(Dispatchers.IO) {
-            if (s.isNew) s.entry?.attachments?.forEach { repo.discardAttachment(it) }
-            repo.store.setState(DRAFT_KEY, null)
-        }
+        if (s.closed) return
         _state.update { it.copy(closed = true) }
+        finish {
+            if (s.isNew) s.entry?.attachments?.forEach { repo.discardAttachment(it) }
+        }
     }
+
+    /**
+     * Runs the last write and clears the draft. The screen closes at once, which cancels [viewModelScope], so this
+     * must not be cancellable; and a draft write already under way has to land first, or it would outlive the
+     * entry and come back as the next new entry.
+     */
+    private fun finish(write: () -> Unit) {
+        val pending = draftJob
+        pending?.cancel()
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            pending?.join()
+            write()
+            repo.store.setState(draftKey, null)
+            if (legacy) repo.store.setState(DRAFT_KEY, null)
+        }
+    }
+
+    private fun differs(a: Entry, b: Entry): Boolean =
+        a.text != b.text || a.tags != b.tags || a.place != b.place || a.journal != b.journal ||
+            !a.createdAt.isEqual(b.createdAt) || a.attachments.map { it.blob } != b.attachments.map { it.blob }
 
     companion object {
         const val DRAFT_KEY = "draft"
+        private const val BASE = "draft_base"
     }
 }

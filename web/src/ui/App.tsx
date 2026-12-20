@@ -9,6 +9,7 @@ import { Main } from './Main'
 type Stage =
   | { s: 'boot' }
   | { s: 'token'; error?: string }
+  | { s: 'unreachable' }
   | { s: 'create'; masterKey: Uint8Array<ArrayBuffer>; recoveryKey: string }
   | { s: 'unlock'; keycheck: Uint8Array; error?: string }
   | { s: 'locked'; keys: Keys }
@@ -29,6 +30,8 @@ export function App() {
     const r = await sess.tryToken(token)
     if (r.kind === 'existing') setStage({ s: 'unlock', keycheck: r.keycheck })
     else if (r.kind === 'fresh') setStage({ s: 'create', ...(await sess.newKey()) })
+    // The saved token is still good as far as we know: offer to try again rather than ask for it.
+    else if (r.offline) setStage({ s: 'unreachable' })
     else setStage({ s: 'token', error: r.message })
   }, [])
 
@@ -84,6 +87,38 @@ export function App() {
         else if (r.kind === 'fresh') setStage({ s: 'create', ...(await session.newKey()) })
         else setStage({ s: 'token', error: r.message })
       }} />
+    case 'unreachable':
+      return (
+        <div className="center">
+          <div className="signin">
+            <h1>Mimmi</h1>
+            <p className="error" role="alert">
+              Can’t reach your server. Is Tailscale on?
+            </p>
+            <div className="row">
+              <button
+                className="btn primary"
+                autoFocus
+                onClick={async () => {
+                  setStage({ s: 'boot' })
+                  await start(session)
+                }}
+              >
+                Try again
+              </button>
+              <button
+                className="btn ghost"
+                onClick={async () => {
+                  await session.forget()
+                  setStage({ s: 'token' })
+                }}
+              >
+                Use a different token
+              </button>
+            </div>
+          </div>
+        </div>
+      )
     case 'create':
       return <CreateCard recoveryKey={stage.recoveryKey} onCreate={async (remember) => open(await session.create(stage.masterKey, remember)).then(() => undefined)} />
     case 'unlock':
@@ -148,7 +183,7 @@ function useInactivityLock(active: boolean, lock: () => void) {
   }, [active, lock])
 }
 
-function Busy({ onSubmit, children, label, disabled }: { onSubmit: () => Promise<void>; children: React.ReactNode; label: string; disabled?: boolean }) {
+function Busy({ onSubmit, children, label, disabled, after }: { onSubmit: () => Promise<void>; children: React.ReactNode; label: string; disabled?: boolean; after?: React.ReactNode }) {
   const [busy, setBusy] = useState(false)
   return (
     <form
@@ -164,9 +199,12 @@ function Busy({ onSubmit, children, label, disabled }: { onSubmit: () => Promise
       }}
     >
       {children}
-      <button className="btn primary" disabled={busy || disabled} style={{ alignSelf: 'flex-start' }}>
-        {busy ? 'Working…' : label}
-      </button>
+      <div className="row">
+        <button className="btn primary" disabled={busy || disabled}>
+          {busy ? 'Working…' : label}
+        </button>
+        {after}
+      </div>
     </form>
   )
 }
@@ -184,7 +222,7 @@ function TokenCard({ error, onSubmit }: { error?: string; onSubmit: (t: string) 
           Access token
         </label>
         <input id="token" className="field" type="password" autoComplete="current-password" value={token} onChange={(e) => setToken(e.target.value)} autoFocus />
-        {error && <p className="error" role="alert">{error}</p>}
+        {error && <p className="error" role="alert" style={{ margin: 0 }}>{error}</p>}
       </Busy>
     </div>
   )
@@ -194,6 +232,7 @@ function CreateCard({ recoveryKey, onCreate }: { recoveryKey: string; onCreate: 
   const [saved, setSaved] = useState(false)
   const [remember, setRemember] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   return (
     <div className="center">
       <Busy
@@ -212,8 +251,21 @@ function CreateCard({ recoveryKey, onCreate }: { recoveryKey: string; onCreate: 
           This key is the only way to open your diary on another device or browser. Mimmi can’t recover it for you. Store it in your password manager.
         </p>
         <div className="key" aria-label="Recovery key">{recoveryKey}</div>
-        <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => navigator.clipboard?.writeText(recoveryKey)}>
-          <Icon name="copy" /> Copy key
+        <button
+          type="button"
+          className="btn"
+          style={{ alignSelf: 'flex-start' }}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(recoveryKey)
+              setCopied(true)
+              setTimeout(() => setCopied(false), 2500)
+            } catch {
+              setErr('Couldn’t copy. Select the key and copy it by hand.')
+            }
+          }}
+        >
+          <Icon name={copied ? 'check' : 'copy'} /> {copied ? 'Copied' : 'Copy key'}
         </button>
         <label className="row">
           <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I’ve saved it somewhere safe
@@ -221,7 +273,7 @@ function CreateCard({ recoveryKey, onCreate }: { recoveryKey: string; onCreate: 
         <label className="row">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember this browser
         </label>
-        {err && <p className="error" role="alert">{err}</p>}
+        {err && <p className="error" role="alert" style={{ margin: 0 }}>{err}</p>}
       </Busy>
     </div>
   )
@@ -232,7 +284,16 @@ function UnlockCard({ error, onSubmit, onBack }: { error?: string; onSubmit: (ke
   const [remember, setRemember] = useState(false)
   return (
     <div className="center">
-      <Busy label="Unlock" disabled={!key.trim()} onSubmit={() => onSubmit(key, remember)}>
+      <Busy
+        label="Unlock"
+        disabled={!key.trim()}
+        onSubmit={() => onSubmit(key, remember)}
+        after={
+          <button type="button" className="btn ghost" onClick={onBack}>
+            Use a different token
+          </button>
+        }
+      >
         <h1>Unlock</h1>
         <p className="muted" style={{ margin: 0 }}>
           Enter your recovery key. It’s checked here, in the browser; it never leaves this computer.
@@ -240,14 +301,30 @@ function UnlockCard({ error, onSubmit, onBack }: { error?: string; onSubmit: (ke
         <label className="label" htmlFor="rk">
           Recovery key
         </label>
-        <textarea id="rk" className="field" rows={3} spellCheck={false} autoComplete="off" placeholder="MIMI-XXXX-XXXX-…" value={key} onChange={(e) => setKey(e.target.value)} autoFocus style={{ fontFamily: 'var(--mono)' }} />
+        <textarea
+          id="rk"
+          className="field"
+          rows={3}
+          spellCheck={false}
+          autoComplete="off"
+          autoCapitalize="characters"
+          placeholder="MIMI-XXXX-XXXX-…"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          onKeyDown={(e) => {
+            // The key is one value, not prose: Enter unlocks.
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              e.currentTarget.form?.requestSubmit()
+            }
+          }}
+          autoFocus
+          style={{ fontFamily: 'var(--mono)' }}
+        />
         <label className="row">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember this browser
         </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button type="button" className="btn ghost" style={{ alignSelf: 'flex-start' }} onClick={onBack}>
-          Use a different token
-        </button>
+        {error && <p className="error" role="alert" style={{ margin: 0 }}>{error}</p>}
       </Busy>
     </div>
   )

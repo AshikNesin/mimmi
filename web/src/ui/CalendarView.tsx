@@ -29,7 +29,7 @@ export function CalendarView({ sel, day }: { sel: Selection; day?: string }) {
 
   return (
     <div className="page">
-      <div className="row" style={{ marginBottom: 16, paddingLeft: 32 }}>
+      <div className="row page-head">
         <h1 className="grow" style={{ margin: 0 }}>
           {monthLabel(ym.y, ym.m)}
         </h1>

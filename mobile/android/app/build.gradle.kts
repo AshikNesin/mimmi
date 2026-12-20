@@ -38,11 +38,11 @@ roborazzi {
     outputDir.set(file("build/outputs/roborazzi"))
 }
 
-// The README screenshots need Robolectric's native graphics, which not every machine can load.
+// The screenshot tests need Robolectric's native graphics, which not every machine can load.
 // They run only when recording (`pnpm screenshots`), not in a plain testDebugUnitTest.
 tasks.withType<Test>().configureEach {
     if (gradle.startParameter.taskNames.none { it.contains("Roborazzi") }) {
-        exclude("**/ReadmeScreenshotsTest*")
+        exclude("**/*ScreenshotsTest*")
     }
 }
 

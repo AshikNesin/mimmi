@@ -201,12 +201,21 @@ private fun VoicePlayer(a: Attachment, original: suspend (Attachment) -> File?) 
                 val f = original(a)
                 loading = false
                 if (f == null) { failed = true; return@launch }
-                player = MediaPlayer().apply {
-                    setDataSource(f.absolutePath)
-                    setOnCompletionListener { playing = false; position = 0f }
-                    prepare()
-                    start()
+                // A damaged or half-downloaded file must not crash the entry.
+                val p = MediaPlayer()
+                val ok = runCatching {
+                    p.setDataSource(f.absolutePath)
+                    p.setOnCompletionListener { playing = false; position = 0f }
+                    p.prepare()
+                    p.start()
+                }.isSuccess
+                if (!ok) {
+                    p.release()
+                    failed = true
+                    return@launch
                 }
+                player = p
+                failed = false
                 playing = true
             }
         }) {

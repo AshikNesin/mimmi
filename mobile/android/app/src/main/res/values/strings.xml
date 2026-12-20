@@ -21,7 +21,9 @@
     <string name="any_date">Any date</string>
     <string name="any_journal">Any journal</string>
     <string name="any_tag">Any tag</string>
+    <string name="app_lock_needs_screen_lock">Set a screen lock on this phone first, then turn on app lock.</string>
     <string name="app_name">Mimmi</string>
+    <string name="back">Back</string>
     <string name="attach_failed">Couldn’t add that file</string>
     <string name="calendar_empty">No entries this month</string>
     <string name="cancel">Cancel</string>
@@ -36,6 +38,7 @@
     <string name="close">Close</string>
     <string name="default_journal">Journal</string>
     <string name="delete">Delete</string>
+    <string name="delete_journal">Delete journal</string>
     <string name="delete_entry_text">It’s removed from all your devices. This can’t be undone.</string>
     <string name="delete_entry_title">Delete this entry?</string>
     <string name="delete_journal_title">Delete “%1$s”?</string>
@@ -43,6 +46,10 @@
     <string name="delete_template_text">Entries written from it stay as they are.</string>
     <string name="delete_template_title">Delete “%1$s”?</string>
     <string name="discard">Discard</string>
+    <string name="discard_changes_text">Your changes to this template will be lost.</string>
+    <string name="discard_changes_title">Discard changes?</string>
+    <string name="discard_edit_text">The entry stays as it was.</string>
+    <string name="discard_edit_title">Discard your changes?</string>
     <string name="discard_text">What you’ve written here will be lost.</string>
     <string name="discard_title">Discard this entry?</string>
     <string name="disconnect">Disconnect</string>
@@ -109,7 +116,7 @@
     <string name="photo">Photo</string>
     <string name="photos">Photos</string>
     <string name="place">Place</string>
-    <string name="place_here">Use current place</string>
+    <string name="place_here">Place here</string>
     <string name="place_hint">Where were you?</string>
     <string name="placed_inline">Placed in the text</string>
     <string name="play">Play</string>
@@ -168,7 +175,7 @@
     <string name="tab_media">Media</string>
     <string name="tab_settings">Settings</string>
     <string name="tags">Tags</string>
-    <string name="tags_empty">No tags yet. Add one with # in an entry.</string>
+    <string name="tags_empty">No tags yet. Add them to an entry with the tag button in the editor.</string>
     <string name="take_photo">Take photo</string>
     <string name="template">Template</string>
     <string name="template_name">Template name</string>
@@ -194,8 +201,8 @@
         <item quantity="other">%1$d days ago</item>
     </plurals>
     <plurals name="delete_journal_text">
-        <item quantity="one">Its %1$d entry will be deleted from all your devices.</item>
-        <item quantity="other">Its %1$d entries will be deleted from all your devices.</item>
+        <item quantity="one">It has %1$d entry. Move it to another journal, or delete it from all your devices.</item>
+        <item quantity="other">It has %1$d entries. Move them to another journal, or delete them from all your devices.</item>
     </plurals>
     <plurals name="delete_tag_text">
         <item quantity="one">It’s removed from %1$d entry. The entry stays.</item>

@@ -30,6 +30,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -133,13 +135,15 @@ fun MainShell(
                     Tab.Journal -> {
                         val state by journalVm.state.collectAsStateWithLifecycle()
                         val sync by journalVm.sync.collectAsStateWithLifecycle()
+                        // On a tablet the pane beside the list shows the tapped entry, or the newest until one is tapped.
+                        val shown = openId ?: state.entries.firstOrNull()?.id
                         val list: @Composable (Modifier) -> Unit = { m ->
                             JournalScreen(
                                 state = state,
                                 sync = sync,
                                 tags = tags,
                                 thumb = thumb,
-                                selectedEntry = if (wide) openId else null,
+                                selectedEntry = if (wide) shown else null,
                                 onSelectJournal = journalVm::select,
                                 onTag = journalVm::setTag,
                                 onOpenEntry = open,
@@ -155,7 +159,7 @@ fun MainShell(
                             Row(Modifier.fillMaxSize()) {
                                 list(Modifier.width(Dims.listPane).fillMaxHeight())
                                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                val id = openId ?: state.entries.firstOrNull()?.id
+                                val id = shown
                                 Box(Modifier.weight(1f).fillMaxHeight()) {
                                     if (id == null) {
                                         EmptyState(stringResource(R.string.journal_empty), Modifier.align(Alignment.Center))
@@ -171,7 +175,7 @@ fun MainShell(
                     }
                     Tab.Calendar -> {
                         val vm: CalendarViewModel = viewModel(factory = factory { CalendarViewModel(repo) })
-                        CalendarRoute(vm, thumb, onOpenEntry) { d, _ -> day = d.toString() }
+                        CalendarRoute(vm, thumb, onOpenEntry, onTag = { t -> journalVm.setTag(t); tab = Tab.Journal }) { d, _ -> day = d.toString() }
                     }
                     Tab.Media -> {
                         val vm: MediaViewModel = viewModel(factory = factory { MediaViewModel(repo) })
@@ -214,7 +218,10 @@ fun MainShell(
     }
     day?.let { d ->
         val date = LocalDate.parse(d)
-        val entries = repo.store.entries(groot.mobile.data.db.DiaryStore.Filter(journal = repo.selectedJournal(), date = date))
+        // Read off the main thread; the sheet opens once the day's entries are known.
+        val entries = produceState<List<EntrySummary>?>(null, d) {
+            value = withContext(Dispatchers.IO) { repo.store.entries(groot.mobile.data.db.DiaryStore.Filter(journal = repo.selectedJournal(), date = date)) }
+        }.value ?: return
         DaySheet(date, entries, { id -> day = null; onOpenEntry(id) }, { day = null; onNew(Routes.editor(date = date)) }) { day = null }
     }
 }

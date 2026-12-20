@@ -7,6 +7,8 @@ import { Icon } from './Icon'
 import type { Selection } from './Main'
 import { go, type Route } from './route'
 
+const TAGS_SHOWN = 8
+
 export function Sidebar({ sel, route, onLock }: { sel: Selection; route: Route; onLock: () => void }) {
   const diary = useDiary()
   const journals = diary.sortedJournals()
@@ -15,6 +17,9 @@ export function Sidebar({ sel, route, onLock }: { sel: Selection; route: Route; 
   const [deleteJournal, setDeleteJournal] = useState<Journal | null>(null)
   const [renameTag, setRenameTag] = useState<string | null>(null)
   const [deleteTag, setDeleteTag] = useState<string | null>(null)
+  const [allTags, setAllTags] = useState(false)
+  // The most used tags; the rest fold away so Settings and Lock stay in reach. The selected one always shows.
+  const shownTags = allTags || tags.length <= TAGS_SHOWN + 1 ? tags : tags.filter(([t], i) => i < TAGS_SHOWN || t === sel.tag)
   const counts = new Map<string, number>()
   for (const e of diary.list(null)) {
     const j = diary.journalOf(e)?.id ?? ''
@@ -82,8 +87,8 @@ export function Sidebar({ sel, route, onLock }: { sel: Selection; route: Route; 
       <div className="section">
         <span className="label">Tags</span>
       </div>
-      {tags.length === 0 && <p className="muted" style={{ margin: '0 8px', fontSize: 13 }}>No tags yet.</p>}
-      {tags.map(([t, n]) => (
+      {tags.length === 0 && <p className="muted" style={{ margin: '0 8px', fontSize: 13 }}>{sel.journal ? 'No tags in this journal.' : 'No tags yet.'}</p>}
+      {shownTags.map(([t, n]) => (
         <div key={t} className="row" style={{ gap: 0 }}>
           <button
             className={`nav${sel.tag === t ? ' on' : ''}`}
@@ -105,6 +110,12 @@ export function Sidebar({ sel, route, onLock }: { sel: Selection; route: Route; 
           </MenuButton>
         </div>
       ))}
+
+      {tags.length > TAGS_SHOWN + 1 && (
+        <button className="nav muted" aria-expanded={allTags} onClick={() => setAllTags(!allTags)}>
+          {allTags ? 'Show fewer' : `Show all ${tags.length}`}
+        </button>
+      )}
 
       <div style={{ height: 16 }} />
       {nav({ view: 'templates' }, 'Templates', 'template', route.view === 'templates')}
@@ -140,7 +151,7 @@ function SyncLine() {
   let text = 'Encrypted'
   let warn = false
   if (s.error === 'offline') [text, warn] = ['Can’t reach your server. Is Tailscale on?', true]
-  else if (s.error === 'unauthorized') [text, warn] = ['Token rejected. Sign in again in Settings.', true]
+  else if (s.error === 'unauthorized') [text, warn] = ['Token rejected. In Settings, forget this browser and sign in again.', true]
   else if (s.error === 'server') [text, warn] = ['Server error · retrying', true]
   else if (s.running) text = 'Encrypted · syncing…'
   else if (s.pending) text = `Encrypted · ${s.pending} waiting to upload`
@@ -220,7 +231,7 @@ function DeleteJournalDialog({ journal, onClose, onDeleted }: { journal: Journal
       </p>
       {entries.length > 0 && (
         <label className="row">
-          Move them to
+          {entries.length === 1 ? 'Move it to' : 'Move them to'}
           <select className="field grow" value={target} onChange={(e) => setTarget(e.target.value)}>
             {others.map((j) => (
               <option key={j.id} value={j.id}>

@@ -4,6 +4,8 @@ import groot.mobile.data.markdown.Edit
 import groot.mobile.data.markdown.LineStyle
 import groot.mobile.data.markdown.MarkdownEdit
 import groot.mobile.data.markdown.Prompts
+import groot.mobile.data.model.normalizeTag
+import groot.mobile.data.model.splitTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -33,8 +35,26 @@ class MarkdownEditTest {
         val cont = MarkdownEdit.continueList("- one", Edit("- one\n", 6, 6))
         assertEquals("- one\n- ", cont?.text)
         val end = MarkdownEdit.continueList("- one\n- ", Edit("- one\n- \n", 9, 9))
-        assertEquals("- one\n", end?.text)
+        // The list ends with one blank line before the cursor, so the next paragraph is not read as part of the item.
+        assertEquals("- one\n\n", end?.text)
+        assertEquals(7, end?.start)
+        val mid = MarkdownEdit.continueList("- one\n- \nafter", Edit("- one\n- \n\nafter", 9, 9))
+        assertEquals("- one\n\n\nafter", mid?.text)
+        assertEquals(7, mid?.start)
+        // No list line above the empty item: the marker and the newline both go.
+        assertEquals(Edit("", 0, 0), MarkdownEdit.continueList("- ", Edit("- \n", 3, 3)))
+        assertEquals(Edit("text\n", 5, 5), MarkdownEdit.continueList("text\n- ", Edit("text\n- \n", 8, 8)))
+        assertEquals(Edit("text\n\n", 6, 6), MarkdownEdit.continueList("text\n\n- [ ] ", Edit("text\n\n- [ ] \n", 13, 13)))
         assertNull(MarkdownEdit.continueList("plain", Edit("plain\n", 6, 6)))
+    }
+
+    @Test
+    fun `tags are normalised the same way as on the web`() {
+        assertEquals("walks", normalizeTag("Walks,"))
+        assertEquals("morning", normalizeTag("#Morning "))
+        assertEquals("hill-station", normalizeTag("hill   station"))
+        assertEquals("", normalizeTag(" #, "))
+        assertEquals(listOf("walks", "sea", "coast"), splitTags("walks, #Sea  coast,walks"))
     }
 
     @Test

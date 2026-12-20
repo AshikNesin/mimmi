@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -93,8 +94,8 @@ fun SettingsRoute(
     val sync by viewModel.sync.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var confirmDisconnect by remember { mutableStateOf(false) }
-    var timeSheet by remember { mutableStateOf(false) }
+    var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
+    var timeSheet by rememberSaveable { mutableStateOf(false) }
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         viewModel.update { it.copy(reminder = ok) }
         Reminder.schedule(context, ok, prefs.reminderAt)
@@ -161,7 +162,7 @@ fun SettingsRoute(
                         stringResource(R.string.settings_reminder_time),
                         { timeSheet = true },
                         icon = rememberVectorPainter(AppIcons.clock),
-                        value = "%d:%02d".format(prefs.reminderAt / 60, prefs.reminderAt % 60),
+                        value = groot.mobile.ui.components.Formats.timeOfDay(prefs.reminderAt),
                     )
                 }
             }
@@ -230,6 +231,7 @@ fun SettingsRoute(
                     timeSheet = false
                 }) { Text(stringResource(R.string.done), color = Brand.accent) }
             },
+            dismissButton = { TextButton(onClick = { timeSheet = false }) { Text(stringResource(R.string.cancel)) } },
             text = { TimePicker(tp) },
             containerColor = MaterialTheme.colorScheme.background,
         )

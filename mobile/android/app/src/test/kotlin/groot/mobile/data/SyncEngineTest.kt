@@ -33,8 +33,13 @@ class FakeServer : DiaryApi {
     val blobs = mutableMapOf<String, ByteArray>()
     var seq = 0L
     var offline = false
+    /** Answers like a Wi-Fi sign-in page: 200 with a body that is not Mimmi's JSON. */
+    var garbage = false
 
-    private fun check() { if (offline) throw java.io.IOException("offline") }
+    private fun check() {
+        if (offline) throw java.io.IOException("offline")
+        if (garbage) throw org.json.JSONException("not json")
+    }
 
     override fun vault(): ByteArray? { check(); return keycheck }
     override fun putVault(keycheck: ByteArray) { check(); this.keycheck = keycheck }
@@ -129,6 +134,20 @@ class SyncEngineTest {
             assertTrue(copy.tags.contains(SyncEngine.CONFLICT_TAG))
             assertEquals("edited on laptop", d.store.entry("e1")?.text)
         }
+    }
+
+    @Test
+    fun `an answer that is not from Mimmi ends the sync as a server error and the next one recovers`() {
+        val a = Device("a")
+        a.store.saveEntry(entry("e1", "kept"))
+        server.garbage = true
+        assertTrue(!a.run())
+        assertEquals(groot.mobile.data.sync.SyncError.Server, a.sync.status.value.error)
+        assertTrue(!a.sync.status.value.running)
+        assertEquals(1, a.store.pendingCount())
+        server.garbage = false
+        assertTrue(a.run())
+        assertNull(a.sync.status.value.error)
     }
 
     @Test

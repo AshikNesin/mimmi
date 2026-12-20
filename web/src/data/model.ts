@@ -67,8 +67,9 @@ export function newId(): string {
   return crypto.randomUUID()
 }
 
+/** One lowercase word: no leading #, no commas, and spaces (Day One allows them) become hyphens. */
 export function normalizeTag(t: string): string {
-  return t.trim().replace(/^#+/, '').trim().toLowerCase()
+  return t.replace(/,/g, ' ').trim().replace(/^#+/, '').trim().replace(/\s+/g, '-').toLowerCase()
 }
 
 export function blobIds(e: Entry): string[] {

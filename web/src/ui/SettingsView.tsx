@@ -29,7 +29,7 @@ export function SettingsView({ session, onLock, onForget }: { session: Session; 
 
   return (
     <div className="page settings">
-      <h1 style={{ paddingLeft: 32 }}>Settings</h1>
+      <h1 className="page-head">Settings</h1>
       <section>
         <div className="label">Server</div>
         <div className="item">

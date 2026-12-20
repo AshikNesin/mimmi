@@ -175,17 +175,31 @@ fun Thumbnail(file: File?, size: Dp, modifier: Modifier = Modifier) {
 }
 
 object Formats {
-    private val dateLine = DateTimeFormatter.ofPattern("EEE d MMMM yyyy · h:mm a", Locale.getDefault())
-    private val month = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
-    private val weekday = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
-    private val time = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
-    private val dayMonth = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
+    /** Built for the language in use now and rebuilt when it changes, so a language switch shows at once. */
+    private class Set(val locale: Locale) {
+        val dateLine: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMMM yyyy · h:mm a", locale)
+        val month: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", locale)
+        val weekday: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE", locale)
+        val time: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", locale)
+        val dayMonth: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", locale)
+    }
+
+    @Volatile private var set = Set(Locale.getDefault())
+    private fun current(): Set = Locale.getDefault().let { l -> set.takeIf { it.locale == l } ?: Set(l).also { set = it } }
+    private val dateLine get() = current().dateLine
+    private val month get() = current().month
+    private val weekday get() = current().weekday
+    private val time get() = current().time
+    private val dayMonth get() = current().dayMonth
 
     fun dateLine(t: ZonedDateTime): String = t.format(dateLine).uppercase()
     fun month(t: java.time.temporal.TemporalAccessor): String = month.format(t)
     fun weekday(t: ZonedDateTime): String = t.format(weekday).uppercase()
     fun time(t: ZonedDateTime): String = t.format(time)
     fun day(t: java.time.temporal.TemporalAccessor): String = dayMonth.format(t)
+
+    /** [minuteOfDay] minutes after midnight, in the same style as entry times. */
+    fun timeOfDay(minuteOfDay: Int): String = java.time.LocalTime.of(minuteOfDay / 60 % 24, minuteOfDay % 60).format(time)
 
     fun duration(ms: Long): String {
         val s = ms / 1000

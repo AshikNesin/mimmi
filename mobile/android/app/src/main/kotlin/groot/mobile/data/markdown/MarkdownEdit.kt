@@ -102,7 +102,7 @@ object MarkdownEdit {
     }
 
     /**
-     * Enter continues a list; Enter on an empty item ends it. Call with the text before and after a change; returns
+     * Enter continues a list; Enter on an empty item ends it, leaving one blank line between the list and the cursor. Call with the text before and after a change; returns
      * the adjusted edit, or null when the change was not a newline typed at the end of a list item.
      */
     fun continueList(old: String, new: Edit): Edit? {
@@ -115,9 +115,15 @@ object MarkdownEdit {
         val marker = m.groupValues[2]
         val indent = m.groupValues[1]
         if (prev.substring(m.value.length).isBlank()) {
-            // Empty item: remove its marker and the newline, ending the list.
-            val text = new.text.removeRange(lineStart, new.start)
-            return Edit(text, lineStart, lineStart)
+            // Empty item: remove its marker, ending the list. Under another list or quote line the line stays as a
+            // blank one and the cursor moves below it, because text typed directly under a list is rendered as
+            // part of its last item. With no list line above, the marker and the newline simply go.
+            val above = if (lineStart == 0) "" else new.text.substring(new.text.lastIndexOf('\n', lineStart - 2) + 1, lineStart - 1)
+            if (listMarker.find(above) == null) {
+                return Edit(new.text.removeRange(lineStart, new.start), lineStart, lineStart)
+            }
+            val text = new.text.removeRange(lineStart, new.start - 1)
+            return Edit(text, lineStart + 1, lineStart + 1)
         }
         val next = when {
             marker.contains('[') -> marker.first() + " [ ] "

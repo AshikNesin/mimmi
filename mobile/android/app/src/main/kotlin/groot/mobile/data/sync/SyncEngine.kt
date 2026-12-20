@@ -87,6 +87,10 @@ class SyncEngine(
             if (e.code == 401) SyncError.Unauthorized else SyncError.Server
         } catch (e: IOException) {
             SyncError.Offline
+        } catch (e: Exception) {
+            // An answer that is not Mimmi's (a Wi-Fi sign-in page answering 200 with HTML, say) fails to parse.
+            // It must end this run like any other server error, not crash the app or leave "Syncing…" stuck.
+            SyncError.Server
         }
         val at = if (error == null) now().also { store.setState(LAST_SYNC, it.toString()) } else _status.value.lastSyncAt
         _status.value = SyncStatus(

@@ -5,6 +5,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.PersistableBundle
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,6 +52,8 @@ import groot.mobile.ui.components.SecondaryButton
 fun OnboardingRoute(viewModel: OnboardingViewModel, onDone: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.step) { if (state.step == OnboardingStep.Done) onDone() }
+    // Back from the key steps returns to the server address instead of leaving the app.
+    BackHandler(enabled = !state.busy && (state.step is OnboardingStep.NewKey || state.step is OnboardingStep.Unlock), onBack = viewModel::back)
     when (val step = state.step) {
         OnboardingStep.Connect -> ConnectScreen(state, viewModel::setUrl, viewModel::setToken, viewModel::connect)
         is OnboardingStep.NewKey -> RecoveryKeyScreen(
@@ -151,7 +154,7 @@ fun RecoveryKeyScreen(
         if (onClose != null) {
             TextButton(onClick = onClose) {
                 Icon(AppIcons.back, contentDescription = null)
-                Text(stringResource(R.string.navigate_up), modifier = Modifier.padding(start = S.sm))
+                Text(stringResource(R.string.back), modifier = Modifier.padding(start = S.sm))
             }
         } else {
             Spacer(Modifier.padding(top = S.xl))
@@ -189,7 +192,7 @@ fun UnlockScreen(state: OnboardingState, onKey: (String) -> Unit, onUnlock: () -
     Page {
         TextButton(onClick = onBack) {
             Icon(AppIcons.back, contentDescription = null)
-            Text(stringResource(R.string.navigate_up), modifier = Modifier.padding(start = S.sm))
+            Text(stringResource(R.string.back), modifier = Modifier.padding(start = S.sm))
         }
         Text(stringResource(R.string.unlock_title), style = Type.screenTitle)
         Text(stringResource(R.string.unlock_explain), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

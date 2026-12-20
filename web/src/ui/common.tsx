@@ -68,7 +68,7 @@ export function JournalDot({ j }: { j?: Journal }) {
   return <span className="dot" style={{ background: `var(--j-${j?.color ?? 'blue'}, var(--muted))` }} aria-hidden />
 }
 
-export function Thumb({ a, className = 'thumb' }: { a: Attachment; className?: string }) {
+export function Thumb({ a, className = 'thumb', style }: { a: Attachment; className?: string; style?: React.CSSProperties }) {
   const d = useContext(DiaryContext)!
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
@@ -78,9 +78,9 @@ export function Thumb({ a, className = 'thumb' }: { a: Attachment; className?: s
       live = false
     }
   }, [d, a])
-  if (url) return <img className={className} src={url} alt="" />
+  if (url) return <img className={className} style={style} src={url} alt="" />
   return (
-    <span className={className} style={{ display: 'grid', placeItems: 'center', color: 'var(--muted)' }}>
+    <span className={className} style={{ display: 'grid', placeItems: 'center', color: 'var(--muted)', ...style }}>
       <Icon name={a.kind === 'video' ? 'video' : a.kind === 'voice' ? 'mic' : 'image'} />
     </span>
   )
@@ -93,6 +93,36 @@ export interface MenuItem {
   icon?: Parameters<typeof Icon>[0]['name']
 }
 
+/**
+ * Esc closes the topmost layer only (menu, dialog, lightbox). One capture-phase listener stops the event, so it
+ * does not also reach what is underneath (the editor's Esc, or the shortcut that closes the open entry), and the
+ * key press that opened a layer cannot close it again on its way up.
+ */
+const layers: { current: () => void }[] = []
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      const top = layers[layers.length - 1]
+      if (e.key !== 'Escape' || !top) return
+      e.stopPropagation()
+      e.preventDefault()
+      top.current()
+    },
+    true,
+  )
+}
+
+export function useEscape(onEscape: () => void, active = true) {
+  const f = useRef(onEscape)
+  f.current = onEscape
+  useEffect(() => {
+    if (!active) return
+    layers.push(f)
+    return () => void layers.splice(layers.indexOf(f), 1)
+  }, [active])
+}
+
 /** A popover menu anchored under its button. Esc or a click outside closes it. */
 export function MenuButton({ label, children, items, className = 'icon-btn' }: { label: string; children: ReactNode; items: (MenuItem | null)[]; className?: string }) {
   const [open, setOpen] = useState(false)
@@ -101,17 +131,13 @@ export function MenuButton({ label, children, items, className = 'icon-btn' }: {
   useEffect(() => {
     if (!open) return
     const close = (e: Event) => {
-      if (e instanceof KeyboardEvent && e.key !== 'Escape') return
-      if (e instanceof MouseEvent && ref.current?.contains(e.target as Node)) return
+      if (ref.current?.contains(e.target as Node)) return
       setOpen(false)
     }
     document.addEventListener('mousedown', close)
-    document.addEventListener('keydown', close)
-    return () => {
-      document.removeEventListener('mousedown', close)
-      document.removeEventListener('keydown', close)
-    }
+    return () => document.removeEventListener('mousedown', close)
   }, [open])
+  useEscape(() => setOpen(false), open)
   useLayoutEffect(() => {
     if (open) menu.current?.querySelector('button')?.focus()
   }, [open])
@@ -152,13 +178,9 @@ export function Dialog({ title, children, onClose }: { title: string; children: 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
     ref.current?.querySelector<HTMLElement>('input, textarea, button.primary, button')?.focus()
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('keydown', esc)
-      prev?.focus?.()
-    }
-  }, [onClose])
+    return () => prev?.focus?.()
+  }, [])
+  useEscape(onClose)
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
@@ -169,7 +191,8 @@ export function Dialog({ title, children, onClose }: { title: string; children: 
   )
 }
 
-export function Confirm({ title, text, action, onConfirm, onClose }: { title: string; text: string; action: string; onConfirm: () => void; onClose: () => void }) {
+export function Confirm({ title, text, action, onConfirm, onClose }: { title: string; text: string; action: string; onConfirm: () => void | Promise<void>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false)
   return (
     <Dialog title={title} onClose={onClose}>
       <p className="muted" style={{ margin: 0 }}>
@@ -181,9 +204,14 @@ export function Confirm({ title, text, action, onConfirm, onClose }: { title: st
         </button>
         <button
           className="btn danger"
-          onClick={() => {
-            onConfirm()
-            onClose()
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            try {
+              await onConfirm()
+            } finally {
+              onClose()
+            }
           }}
         >
           {action}

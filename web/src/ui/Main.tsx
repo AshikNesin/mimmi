@@ -2,13 +2,13 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { Session } from '../data/session'
 import { promptOfDay } from '../data/prompts'
 import { CalendarView } from './CalendarView'
-import { useDiary } from './common'
+import { useDiary, useEscape } from './common'
 import { EditorView } from './EditorView'
 import { EntryList } from './EntryList'
 import { EntryView } from './EntryView'
 import { Icon } from './Icon'
 import { MediaView } from './MediaView'
-import { go, useRoute } from './route'
+import { go, leave, useRoute } from './route'
 import { SettingsView } from './SettingsView'
 import { Sidebar } from './Sidebar'
 import { TemplatesView } from './TemplatesView'
@@ -60,7 +60,8 @@ export function Main({ session, onLock, onForget }: { session: Session; onLock: 
     return () => window.removeEventListener('beforeunload', on)
   }, [diary])
 
-  useEffect(() => setMenu(false), [route])
+  useEffect(() => setMenu(false), [route, journal, tag])
+  useEscape(() => setMenu(false), menu)
 
   // Keyboard (DESIGN.md §10.4): N new, / or Ctrl/Cmd+K search, J/K next/previous, E edit, Esc back.
   useEffect(() => {
@@ -72,6 +73,8 @@ export function Main({ session, onLock, onForget }: { session: Session; onLock: 
         focusSearch()
         return
       }
+      // The editor owns its keys (Esc there has to ask about unsaved changes).
+      if (route.view === 'edit' || route.view === 'new') return
       if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.scrim, .menu, .lightbox')) return
       if (e.key === 'n') go({ view: 'new' })
       else if (e.key === '/') {
@@ -85,7 +88,7 @@ export function Main({ session, onLock, onForget }: { session: Session; onLock: 
         go({ view: 'journal', entry: next }, true)
         document.querySelector(`[data-entry="${next}"]`)?.scrollIntoView({ block: 'nearest' })
       } else if (e.key === 'e' && route.view === 'journal' && route.entry) go({ view: 'edit', id: route.entry })
-      else if (e.key === 'Escape' && route.view !== 'journal') history.back()
+      else if (e.key === 'Escape' && route.view !== 'journal') leave()
       else if (e.key === 'Escape' && route.view === 'journal' && route.entry) go({ view: 'journal' })
     }
     window.addEventListener('keydown', on)
@@ -138,11 +141,12 @@ export function Main({ session, onLock, onForget }: { session: Session; onLock: 
   return (
     <div className={`app${wide ? ' wide' : ''}${reading ? ' reading' : ''}${menu ? ' menu' : ''}`}>
       <Sidebar sel={sel} route={route} onLock={onLock} />
+      {menu && <div className="drawer-scrim" onClick={() => setMenu(false)} />}
       {!wide && <EntryList sel={sel} route={route} onMenu={() => setMenu(true)} />}
       <main className="pane" id="pane">
         {wide && (
-          <button className="icon-btn menu-btn" aria-label="Menu" onClick={() => setMenu(true)} style={{ position: 'absolute', top: 12, left: 8, zIndex: 3 }}>
-            <Icon name="more" />
+          <button className="icon-btn menu-btn floating" aria-label="Menu" onClick={() => setMenu(true)}>
+            <Icon name="menu" />
           </button>
         )}
         {pane}

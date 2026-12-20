@@ -17,7 +17,7 @@ export function MediaView({ sel }: { sel: Selection }) {
   ]
   return (
     <div className="page" style={{ maxWidth: 'none' }}>
-      <h1 style={{ paddingLeft: 32 }}>Media</h1>
+      <h1 className="page-head">Media</h1>
       <div className="row" style={{ marginBottom: 16 }} role="radiogroup" aria-label="Kind">
         {chips.map(([k, label]) => (
           <button key={label} role="radio" aria-checked={kind === k} className={`chip${kind === k ? ' on' : ''}`} style={{ minHeight: 32, padding: '0 14px' }} onClick={() => setKind(k)}>

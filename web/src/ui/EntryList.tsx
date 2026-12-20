@@ -38,19 +38,34 @@ export function EntryList({ sel, route, onMenu }: { sel: Selection; route: Route
       <div className="list-head">
         <div className="row">
           <button className="icon-btn menu-btn back" aria-label="Menu" onClick={onMenu}>
-            <Icon name="more" />
+            <Icon name="menu" />
           </button>
           <h1 className="grow ellipsis" style={{ font: '600 24px/30px var(--serif)', margin: 0 }}>
             {journal?.name ?? 'All entries'}
           </h1>
-          <button className={`icon-btn${filters ? ' on' : ''}`} aria-label="Date range" aria-pressed={filters} onClick={() => setFilters(!filters)}>
+          <button
+            className={`icon-btn${filters ? ' on' : ''}`}
+            aria-label="Date range"
+            title="Filter by date"
+            aria-pressed={filters}
+            onClick={() => {
+              // Closing the range clears it: a filter that can't be seen shouldn't keep hiding entries.
+              if (filters) (setFrom(''), setTo(''))
+              setFilters(!filters)
+            }}
+          >
             <Icon name="calendar" />
           </button>
         </div>
         <div className="search">
           <Icon name="search" />
-          <input id="search" className="field" type="search" placeholder="Search…" aria-label="Search your diary" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (setQ(''), (e.target as HTMLInputElement).blur())} />
-          {!q && <kbd>⌘K</kbd>}
+          <input id="search" className="field" type="search" placeholder="Search…" aria-label="Search your diary" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => {
+              if (e.key === 'Escape') (setQ(''), e.currentTarget.blur())
+              // Enter opens the best match, so a search can end without the mouse.
+              else if (e.key === 'Enter' && hits?.length) (go({ view: 'journal', entry: hits[0].entry.id }), e.currentTarget.blur())
+            }}
+          />
+          {!q && <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>}
         </div>
         {filters && (
           <div className="row">
@@ -169,6 +184,7 @@ function PromptCard() {
         <button
           className="icon-btn"
           aria-label="Another prompt"
+            title="Another prompt"
           onClick={() => {
             const n = offset + 1 + Math.floor(Math.random() * 7)
             localStorage.setItem(OFFSET_KEY, String(n))

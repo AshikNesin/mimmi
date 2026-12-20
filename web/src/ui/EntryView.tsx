@@ -60,7 +60,7 @@ export function EntryView({ id, onTag }: { id: string; onTag: (t: string) => voi
       </div>
       <div className="pane-inner" style={{ paddingTop: 0 }}>
         {top.length > 0 && (
-          <div className="media-top">
+          <div className={`media-top${top.filter((a) => a.kind !== 'voice').length > 1 ? ' multi' : ''}`}>
             {top.map((a) => (
               <MediaBlock key={a.blob} a={a} />
             ))}

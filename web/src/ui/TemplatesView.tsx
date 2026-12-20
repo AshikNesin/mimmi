@@ -20,13 +20,15 @@ export function TemplatesView({ id }: { id?: string; sel: Selection }) {
   }
   return (
     <div className="page settings">
-      <div className="row" style={{ paddingLeft: 32 }}>
-        <h1 className="grow">Templates</h1>
+      <div className="row page-head">
+        <h1 className="grow" style={{ margin: 0 }}>
+          Templates
+        </h1>
         <button className="btn primary" onClick={() => go({ view: 'templates', id: 'new' })}>
           <Icon name="plus" /> New template
         </button>
       </div>
-      {list.length === 0 && <p className="empty">No templates yet.</p>}
+      {list.length === 0 && <p className="empty">No templates yet. A template is a starting text for entries you write often.</p>}
       {list.map((t, i) => (
         <div className="item" key={t.id}>
           <Icon name="template" />
@@ -34,13 +36,13 @@ export function TemplatesView({ id }: { id?: string; sel: Selection }) {
             <div style={{ fontWeight: 600 }}>{t.name}</div>
             <div className="status">{t.tags.map((x) => `#${x}`).join(' ')}</div>
           </button>
-          <button className="icon-btn" aria-label={`Use ${t.name}`} title="New entry from this template" onClick={() => go({ view: 'new', template: t.id })}>
-            <Icon name="pen" />
+          <button className="btn ghost" aria-label={`New entry from ${t.name}`} onClick={() => go({ view: 'new', template: t.id })}>
+            <Icon name="plus" /> Write
           </button>
-          <button className="icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => move(t, -1)} style={{ transform: 'rotate(180deg)' }}>
+          <button className="icon-btn" aria-label={`Move ${t.name} up`} title="Move up" disabled={i === 0} onClick={() => move(t, -1)} style={{ transform: 'rotate(180deg)' }}>
             <Icon name="chevronDown" />
           </button>
-          <button className="icon-btn" aria-label="Move down" disabled={i === list.length - 1} onClick={() => move(t, 1)}>
+          <button className="icon-btn" aria-label={`Move ${t.name} down`} title="Move down" disabled={i === list.length - 1} onClick={() => move(t, 1)}>
             <Icon name="chevronDown" />
           </button>
         </div>
@@ -69,7 +71,7 @@ function TemplateEditor({ template, order }: { template: Template | null; order:
   }
   return (
     <div className="page settings">
-      <div className="row" style={{ paddingLeft: 32, marginBottom: 16 }}>
+      <div className="row page-head">
         <button className="icon-btn" aria-label="Back" onClick={() => go({ view: 'templates' }, true)}>
           <Icon name="back" />
         </button>

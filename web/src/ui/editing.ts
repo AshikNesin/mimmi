@@ -110,7 +110,13 @@ export function continueList(old: string, e: Edit): Edit | null {
   if (!m) return null
   const [whole, indent, marker] = m
   if (prev.slice(whole.length).trim() === '') {
-    return { text: text.slice(0, lineStart) + text.slice(start), start: lineStart, end: lineStart }
+    // Ends the list. After another item, a blank line is left between the list and what is typed next:
+    // without it Markdown reads the next line as more of the last item.
+    const before = text.slice(0, lineStart)
+    const above = before.slice(before.lastIndexOf('\n', before.length - 2) + 1, Math.max(0, before.length - 1))
+    const gap = listMarker.test(above) ? '\n' : ''
+    const at = lineStart + gap.length
+    return { text: before + gap + text.slice(start), start: at, end: at }
   }
   let next = marker
   if (marker.includes('[')) next = marker[0] + ' [ ] '

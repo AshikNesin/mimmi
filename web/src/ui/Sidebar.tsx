@@ -7,6 +7,8 @@ import { Icon } from './Icon'
 import type { Selection } from './Main'
 import { go, type Route } from './route'
 
+const TAGS_SHOWN = 8
+
 export function Sidebar({ sel, route, onLock }: { sel: Selection; route: Route; onLock: () => void }) {
   const diary = useDiary()
   const journals = diary.sortedJournals()
@@ -15,6 +17,9 @@ export function Sidebar({ sel, route, onLock }: { sel: Selection; route: Route; 
   const [deleteJournal, setDeleteJournal] = useState<Journal | null>(null)
   const [renameTag, setRenameTag] = useState<string | null>(null)
   const [deleteTag, setDeleteTag] = useState<string | null>(null)
+  const [allTags, setAllTags] = useState(false)
+  // The most used tags; the rest fold away so Settings and Lock stay in reach. The selected one always shows.
+  const shownTags = allTags || tags.length <= TAGS_SHOWN + 1 ? tags : tags.filter(([t], i) => i < TAGS_SHOWN || t === sel.tag)
   const counts = new Map<string, number>()
   for (const e of diary.list(null)) {
     const j = diary.journalOf(e)?.id ?? ''
@@ -83,7 +88,7 @@ export function Sidebar({ sel, route, onLock }: { sel: Selection; route: Route; 
         <span className="label">Tags</span>
       </div>
       {tags.length === 0 && <p className="muted" style={{ margin: '0 8px', fontSize: 13 }}>No tags yet.</p>}
-      {tags.map(([t, n]) => (
+      {shownTags.map(([t, n]) => (
         <div key={t} className="row" style={{ gap: 0 }}>
           <button
             className={`nav${sel.tag === t ? ' on' : ''}`}
@@ -105,6 +110,12 @@ export function Sidebar({ sel, route, onLock }: { sel: Selection; route: Route; 
           </MenuButton>
         </div>
       ))}
+
+      {tags.length > TAGS_SHOWN + 1 && (
+        <button className="nav muted" aria-expanded={allTags} onClick={() => setAllTags(!allTags)}>
+          {allTags ? 'Show fewer' : `Show all ${tags.length}`}
+        </button>
+      )}
 
       <div style={{ height: 16 }} />
       {nav({ view: 'templates' }, 'Templates', 'template', route.view === 'templates')}

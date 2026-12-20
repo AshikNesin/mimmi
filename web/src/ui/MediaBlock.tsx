@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { HttpError } from '../data/api'
 import type { Attachment } from '../data/model'
-import { bytes, duration, Thumb, useDiary } from './common'
+import { bytes, duration, Thumb, useDiary, useEscape } from './common'
 import { Icon } from './Icon'
 
 const INLINE_LIMIT = 500 * 1024 * 1024
@@ -59,18 +59,24 @@ export function download(url: string, name: string) {
   a.click()
 }
 
+/** The box a photo or poster takes: full width, but never taller than most of the window, and the same before and after it loads. */
+function frame(a: Attachment): React.CSSProperties | undefined {
+  return a.width && a.height ? { aspectRatio: `${a.width} / ${a.height}`, width: `min(100%, 72vh * ${a.width / a.height})` } : undefined
+}
+
 function Photo({ a }: { a: Attachment }) {
   const [st, retry] = useMedia(a, true)
   const [zoom, setZoom] = useState(false)
   const diary = useDiary()
-  if (st.s === 'missing' || st.s === 'failed') return a.thumb ? <Thumb a={a} className="photo" /> : <Notice st={st} retry={retry} />
-  if (st.s !== 'ready') return a.thumb ? <Thumb a={a} className="photo" /> : <Progress got={st.s === 'loading' ? st.got : 0} total={a.bytes} />
+  useEscape(() => setZoom(false), zoom)
+  if (st.s === 'missing' || st.s === 'failed') return a.thumb ? <Thumb a={a} className="photo" style={frame(a)} /> : <Notice st={st} retry={retry} />
+  if (st.s !== 'ready') return a.thumb ? <Thumb a={a} className="photo" style={frame(a)} /> : <Progress got={st.s === 'loading' ? st.got : 0} total={a.bytes} />
   return (
     <>
-      <img className="photo" src={st.url} alt={a.name} onClick={() => setZoom(true)} style={a.width ? { aspectRatio: `${a.width} / ${a.height}` } : undefined} />
+      <img className="photo zoomable" src={st.url} alt={a.name} onClick={() => setZoom(true)} style={frame(a)} />
       {zoom &&
         createPortal(
-          <div className="lightbox" role="dialog" aria-label={a.name} onClick={() => setZoom(false)} onKeyDown={(e) => e.key === 'Escape' && setZoom(false)}>
+          <div className="lightbox" role="dialog" aria-label={a.name} onClick={() => setZoom(false)}>
             <img src={st.url} alt={a.name} />
             <div className="row" style={{ position: 'absolute', top: 12, right: 12 }}>
               <button
@@ -105,8 +111,8 @@ function Video({ a }: { a: Attachment }) {
   if (st.s === 'loading') return <Progress got={st.got} total={st.total} />
   if (st.s === 'missing' || st.s === 'failed') return <Notice st={st} retry={start} />
   return (
-    <div style={{ position: 'relative' }}>
-      {a.thumb ? <Thumb a={a} className="photo" /> : <div className="pending-media">{a.name}</div>}
+    <div className="poster" style={frame(a)}>
+      {a.thumb ? <Thumb a={a} className="photo" style={{ width: '100%' }} /> : <div className="pending-media">{a.name}</div>}
       <div className="row" style={{ position: 'absolute', left: 12, bottom: 12 }}>
         {!big && !unplayable && (
           <button className="play" aria-label="Play video" onClick={start}>

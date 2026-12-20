@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { addMedia, kindOf } from '../data/media'
 import { blobIds, isoLocal, localTz, newId, normalizeTag, type Attachment, type Entry } from '../data/model'
 import { draftFromPrompt } from '../data/prompts'
+import { title } from '../data/text'
 import { bytes, Confirm, duration, Thumb, useDiary } from './common'
 import * as ed from './editing'
 import { Icon, type IconName } from './Icon'
 import type { Selection } from './Main'
-import { render } from './markdown'
-import { go } from './route'
+import { render, withoutTitle } from './markdown'
+import { go, leave } from './route'
 
 interface Draft {
   for: string // 'new' or an entry id
@@ -43,6 +44,10 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
   const pendingSel = useRef<[number, number] | null>(null)
   const added = useRef(new Set<string>())
   const initial = useRef<string>('')
+  const cur = useRef<Entry | null>(null)
+  const closing = useRef(false)
+  const sized = useRef<string | null>(null)
+  cur.current = entry
 
   // Start: a saved draft for this slot, else the entry, a template, a prompt or a blank page.
   useEffect(() => {
@@ -68,7 +73,8 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
         }
       }
       if (!live) return
-      initial.current = JSON.stringify(original ?? null)
+      // What this page started as: the saved entry, or the untouched template, prompt or blank page.
+      initial.current = JSON.stringify(original ?? (d && d.for === slot && e === d.entry ? blank(e.journal) : e))
       setEntry(e)
       pendingSel.current = [e.text.length, e.text.length]
     })()
@@ -81,40 +87,108 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
   // E7: the draft is kept, encrypted, until it is saved or discarded.
   useEffect(() => {
     if (!entry) return
-    const t = setTimeout(() => void diary.saveDraft({ for: slot, entry } satisfies Draft), 400)
+    // Not once the entry is being saved or discarded: a late write would bring it back as the next new entry.
+    const t = setTimeout(() => closing.current || void diary.saveDraft({ for: slot, entry } satisfies Draft), 400)
     return () => clearTimeout(t)
   }, [diary, entry, slot])
 
   useLayoutEffect(() => {
-    if (pendingSel.current && area.current) {
-      area.current.focus()
-      area.current.setSelectionRange(...pendingSel.current)
+    const ta = area.current
+    if (!ta) return
+    // Grow with the text, so the page scrolls rather than the box. Measuring collapses the box for a moment,
+    // which would throw a long entry back to its top: only when the text changed, and the scroll is put back.
+    if (sized.current !== ta.value) {
+      sized.current = ta.value
+      const pane = ta.closest<HTMLElement>('.pane')
+      const top = pane?.scrollTop ?? 0
+      ta.style.height = 'auto'
+      ta.style.height = `${ta.scrollHeight}px`
+      if (pane) pane.scrollTop = top
+    }
+    if (pendingSel.current) {
+      ta.focus({ preventScroll: true })
+      ta.setSelectionRange(...pendingSel.current)
+      // Opening a long entry puts the caret at its end: bring that into view.
+      if (pendingSel.current[0] === ta.value.length) ta.scrollIntoView({ block: 'end' })
       pendingSel.current = null
     }
   })
+
+  // A narrower or wider window wraps the text differently: measure again.
+  const [, remeasure] = useState(0)
+  useEffect(() => {
+    const on = () => {
+      sized.current = null
+      remeasure((n) => n + 1)
+    }
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+
+  // Ctrl+Enter saves and Esc closes wherever the focus is while the editor is open: in the text, a tag box,
+  // or nowhere at all after a toolbar click.
+  const keys = useRef<{ done: () => void; close: () => void } | null>(null)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!keys.current || e.defaultPrevented) return
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault()
+        keys.current.done()
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        keys.current.close()
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
 
   const tagSuggestions = useMemo(() => diary.tagCounts(null).map(([t]) => t), [diary, diary.version]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!entry) return <div className="page muted">Opening…</div>
 
-  const set = (patch: Partial<Entry>) => setEntry({ ...entry, ...patch })
-  const changed = JSON.stringify(original ?? null) !== JSON.stringify(entry) && (!!original || entry.text.trim() !== '' || entry.attachments.length > 0)
+  // `cur` is ahead of the render, so a save in the same key press as an edit (Ctrl+Enter in the tag box) sees it.
+  const set = (patch: Partial<Entry>) => {
+    cur.current = { ...(cur.current ?? entry), ...patch }
+    setEntry(cur.current)
+  }
+  const comparable = (e: Entry) => JSON.stringify({ ...e, id: '', created_at: original ? e.created_at : '', edited_at: '' })
+  const changed = original ? JSON.stringify(original) !== JSON.stringify(entry) : comparable(JSON.parse(initial.current)) !== comparable(entry)
+
+  /** Replaces the text through the browser's own editing, so Ctrl+Z undoes toolbar actions like typing. */
+  const write = (r: ed.Edit) => {
+    const ta = area.current
+    const old = entry.text
+    pendingSel.current = [r.start, r.end]
+    if (!ta || r.text === old) return set({ text: r.text })
+    let a = 0
+    while (a < old.length && a < r.text.length && old[a] === r.text[a]) a++
+    let b = 0
+    while (b < old.length - a && b < r.text.length - a && old[old.length - 1 - b] === r.text[r.text.length - 1 - b]) b++
+    const insert = r.text.slice(a, r.text.length - b)
+    ta.focus()
+    ta.setSelectionRange(a, old.length - b)
+    const ok = insert ? document.execCommand('insertText', false, insert) : document.execCommand('delete')
+    if (!ok || ta.value !== r.text) set({ text: r.text })
+  }
 
   const apply = (f: (e: ed.Edit) => ed.Edit) => {
-    const ta = area.current!
-    const r = f({ text: entry.text, start: ta.selectionStart, end: ta.selectionEnd })
-    pendingSel.current = [r.start, r.end]
-    set({ text: r.text })
+    const ta = area.current
+    if (!ta) return
+    write(f({ text: entry.text, start: ta.selectionStart, end: ta.selectionEnd }))
   }
 
   const done = async () => {
     if (busy) return
+    ;(document.activeElement as HTMLElement | null)?.blur?.() // commits a half-typed tag
+    const entry = cur.current!
     const empty = entry.text.trim() === '' && entry.attachments.length === 0
     if (empty) {
       if (original) setConfirm(true)
       else await discard()
       return
     }
+    closing.current = true
     const saved: Entry = { ...entry, tags: [...new Set(entry.tags.map(normalizeTag).filter(Boolean))], edited_at: isoLocal(new Date()) }
     // Drop files of attachments removed while editing that nothing else uses.
     const keep = new Set(blobIds(saved))
@@ -125,13 +199,15 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
   }
 
   const discard = async () => {
+    closing.current = true
     for (const b of added.current) await diary.dropOutbox(b)
     await diary.clearDraft()
-    if (history.length > 1) history.back()
-    else go({ view: 'journal' }, true)
+    leave(original ? { view: 'journal', entry: original.id } : { view: 'journal' })
   }
 
   const close = () => (changed ? setConfirm(true) : discard())
+
+  keys.current = { done: () => void done(), close }
 
   const attach = async (files: FileList | File[]) => {
     setError(null)
@@ -152,15 +228,12 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
       }
     }
     setBusy(null)
-    setEntry((cur) => (cur ? { ...cur, attachments: [...cur.attachments, ...atts] } : cur))
+    if (cur.current) set({ attachments: [...cur.current.attachments, ...atts] })
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey
-    if (mod && e.key === 'Enter') {
-      e.preventDefault()
-      void done()
-    } else if (mod && e.key.toLowerCase() === 'b') {
+    if (mod && e.key.toLowerCase() === 'b') {
       e.preventDefault()
       apply((x) => ed.toggleInline(x, '**'))
     } else if (mod && e.key.toLowerCase() === 'i') {
@@ -170,9 +243,17 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
       e.preventDefault()
       e.stopPropagation()
       apply(ed.link)
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      close()
+    } else if (e.key === 'Enter' && !mod && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
+      // Enter continues a list, or ends it on an empty item.
+      const ta = e.currentTarget as HTMLTextAreaElement
+      const [s, t] = [ta.selectionStart, ta.selectionEnd]
+      if (s !== t) return
+      const typed = entry.text.slice(0, s) + '\n' + entry.text.slice(s)
+      const cont = ed.continueList(entry.text, { text: typed, start: s + 1, end: s + 1 })
+      if (cont) {
+        e.preventDefault()
+        write(cont)
+      }
     }
   }
 
@@ -209,12 +290,12 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
         <button className="icon-btn" aria-label="Close" onClick={close}>
           <Icon name="close" />
         </button>
-        <label className="grow row dateline" style={{ gap: 4 }}>
+        <label className="grow when">
           <span className="sr-only">Date and time</span>
-          <input className="field" style={{ width: 'auto', border: 0, padding: 4, textTransform: 'none' }} type="datetime-local" value={toInput(entry.created_at)} onChange={(e) => set({ created_at: fromInput(e.target.value, entry.created_at), tz: localTz() })} />
+          <input type="datetime-local" value={toInput(entry.created_at)} onChange={(e) => set({ created_at: fromInput(e.target.value, entry.created_at), tz: localTz() })} />
         </label>
-        <button className={`btn ghost${preview ? ' on' : ''}`} aria-pressed={preview} onClick={() => setPreview(!preview)}>
-          <Icon name="eye" /> Preview
+        <button className={`btn ghost collapse${preview ? ' on' : ''}`} aria-pressed={preview} aria-label="Preview" title="Preview" onClick={() => (sized.current = null, setPreview(!preview))}>
+          <Icon name="eye" /> <span>Preview</span>
         </button>
         <button className="btn primary" onClick={done} disabled={!!busy} title="Ctrl+Enter">
           <Icon name="check" /> Done
@@ -247,7 +328,10 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
           </p>
         )}
         {preview ? (
-          <div className="prose" dangerouslySetInnerHTML={{ __html: render(entry.text) || '<p class="muted">Nothing to preview.</p>' }} />
+          <>
+            {title(entry.text) && <h1 className="etitle">{title(entry.text)}</h1>}
+            <div className="prose" dangerouslySetInnerHTML={{ __html: render(withoutTitle(entry.text)) || (title(entry.text) ? '' : '<p class="muted">Nothing to preview.</p>') }} />
+          </>
         ) : (
           <textarea
             ref={area}
@@ -256,17 +340,7 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
             placeholder="Start writing… The first line is the title."
             value={entry.text}
             onKeyDown={onKeyDown}
-            onChange={(e) => {
-              const next: ed.Edit = { text: e.target.value, start: e.target.selectionStart, end: e.target.selectionEnd }
-              const cont = ed.continueList(entry.text, next)
-              if (cont) pendingSel.current = [cont.start, cont.end]
-              set({ text: (cont ?? next).text })
-            }}
-            onInput={(e) => {
-              const t = e.currentTarget
-              t.style.height = 'auto'
-              t.style.height = `${Math.max(t.scrollHeight, window.innerHeight * 0.5)}px`
-            }}
+            onChange={(e) => set({ text: e.target.value })}
           />
         )}
         {entry.attachments.length > 0 && (
@@ -334,6 +408,7 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
           onClose={() => setConfirm(false)}
           onConfirm={async () => {
             if (entry.text.trim() === '' && original && entry.attachments.length === 0) {
+              closing.current = true
               await diary.remove(original.id)
               await diary.clearDraft()
               go({ view: 'journal' }, true)
@@ -348,8 +423,9 @@ export function EditorView({ id, template, prompt, date, sel }: { id?: string; t
 function TagInput({ tags, suggestions, onChange }: { tags: string[]; suggestions: string[]; onChange: (t: string[]) => void }) {
   const [v, setV] = useState('')
   const add = (raw: string) => {
-    const t = normalizeTag(raw)
-    if (t && !tags.includes(t)) onChange([...tags, t])
+    const next = [...tags]
+    for (const t of raw.split(/[,\s]+/).map(normalizeTag)) if (t && !next.includes(t)) next.push(t)
+    if (next.length !== tags.length) onChange(next)
     setV('')
   }
   const prefix = normalizeTag(v)
@@ -368,7 +444,7 @@ function TagInput({ tags, suggestions, onChange }: { tags: string[]; suggestions
           value={v}
           onChange={(e) => (/[,\s]$/.test(e.target.value) ? add(e.target.value) : setV(e.target.value))}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
               e.preventDefault()
               add(v)
             } else if (e.key === 'Backspace' && !v && tags.length) onChange(tags.slice(0, -1))

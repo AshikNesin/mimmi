@@ -374,8 +374,13 @@ export class Diary {
 
   // ---------- draft (E7) ----------
 
+  private draftGen = 0
+
   async saveDraft(d: unknown) {
-    await this.cache.setState(DRAFT, await encryptRecord(this.keys, DRAFT, JSON.stringify(d)))
+    const gen = ++this.draftGen
+    const data = await encryptRecord(this.keys, DRAFT, JSON.stringify(d))
+    // A newer draft, or a clear, came in while this one was being encrypted: it must not land after them.
+    if (gen === this.draftGen) await this.cache.setState(DRAFT, data)
   }
 
   async loadDraft<T>(): Promise<T | null> {
@@ -389,6 +394,7 @@ export class Diary {
   }
 
   async clearDraft() {
+    this.draftGen++
     await this.cache.deleteState(DRAFT)
   }
 

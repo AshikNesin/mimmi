@@ -45,6 +45,11 @@ describe('editing', () => {
   it('continues and ends lists on Enter', () => {
     expect(continueList('- one', { text: '- one\n', start: 6, end: 6 })?.text).toBe('- one\n- ')
     expect(continueList('3. x', { text: '3. x\n', start: 5, end: 5 })?.text).toBe('3. x\n4. ')
-    expect(continueList('- one\n- ', { text: '- one\n- \n', start: 9, end: 9 })?.text).toBe('- one\n')
+    // An empty item ends the list and leaves a blank line, so the next paragraph is not read as part of the item.
+    expect(continueList('- one\n- ', { text: '- one\n- \n', start: 9, end: 9 })).toEqual({ text: '- one\n\n', start: 7, end: 7 })
+    expect(continueList('- one\n- \nafter', { text: '- one\n- \n\nafter', start: 9, end: 9 })?.text).toBe('- one\n\n\nafter')
+    // A lone empty marker is just removed.
+    expect(continueList('text\n- ', { text: 'text\n- \n', start: 8, end: 8 })).toEqual({ text: 'text\n', start: 5, end: 5 })
+    expect(continueList('- ', { text: '- \n', start: 3, end: 3 })).toEqual({ text: '', start: 0, end: 0 })
   })
 })

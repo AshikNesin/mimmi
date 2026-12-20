@@ -1,6 +1,10 @@
 import icons from '../../../spec/icons.json'
 
-export type IconName = keyof typeof icons.icons
+// Icons only the web layout needs (the phone app has no drawer button).
+const extra = { menu: 'M4 6h16M4 12h16M4 18h16' }
+const all = { ...icons.icons, ...extra }
+
+export type IconName = keyof typeof all
 
 /** 24×24 stroke icons shared with the Android app (spec/icons.json). Decorative unless labelled. */
 export function Icon({ name, size = 20, label }: { name: IconName; size?: number; label?: string }) {
@@ -18,7 +22,7 @@ export function Icon({ name, size = 20, label }: { name: IconName; size?: number
       role={label ? 'img' : undefined}
       aria-label={label}
     >
-      <path d={icons.icons[name]} />
+      <path d={all[name]} />
     </svg>
   )
 }

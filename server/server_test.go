@@ -321,7 +321,8 @@ func TestSecurityHeadersAndLogs(t *testing.T) {
 			t.Errorf("CSP missing %q: %s", want, csp)
 		}
 	}
-	if strings.Contains(csp, "unsafe") {
+	// WebAssembly is the one exception; inline script and eval stay forbidden.
+	if !strings.Contains(csp, "script-src 'self' 'wasm-unsafe-eval';") || strings.Contains(strings.ReplaceAll(csp, "'wasm-unsafe-eval'", ""), "unsafe") {
 		t.Errorf("CSP allows unsafe: %s", csp)
 	}
 	if res.Header.Get("X-Content-Type-Options") != "nosniff" || res.Header.Get("Referrer-Policy") != "no-referrer" {

@@ -72,7 +72,11 @@ private fun ratio(a: Attachment): Float = if (a.width > 0 && a.height > 0) (a.wi
 private fun PhotoView(a: Attachment, thumb: File?, original: suspend (Attachment) -> File?) {
     var full by remember { mutableStateOf<File?>(null) }
     var viewer by remember { mutableStateOf(false) }
-    LaunchedEffect(a.blob) { full = original(a) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(a.blob) {
+        full = original(a)
+        failed = full == null
+    }
     val desc = stringResource(R.string.photo)
     LocalImage(
         full ?: thumb,
@@ -106,6 +110,8 @@ private fun PhotoView(a: Attachment, thumb: File?, original: suspend (Attachment
                 IconButton(onClick = { viewer = false }, modifier = Modifier.safeDrawingPadding().align(Alignment.TopEnd)) {
                     Icon(AppIcons.close, stringResource(R.string.close), tint = Brand.onViewer)
                 }
+                // What is on screen then is only the thumbnail.
+                if (failed) Text(stringResource(R.string.media_unavailable), color = Brand.onViewer, modifier = Modifier.safeDrawingPadding().align(Alignment.BottomCenter).padding(S.lg))
             }
         }
     }

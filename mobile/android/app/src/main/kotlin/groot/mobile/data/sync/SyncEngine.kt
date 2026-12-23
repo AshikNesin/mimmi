@@ -232,14 +232,20 @@ class SyncEngine(
         if (total <= limit) return
         val waiting = store.outbox().mapTo(HashSet()) { it.blobId }
         // Files no entry holds are left alone: they may belong to a draft.
-        val known = store.allEntries().flatMapTo(HashSet()) { it.blobIds() }
+        val known = HashSet<String>()
+        val packed = HashMap<String, Long>()
+        for (att in store.allEntries().flatMap { it.attachments }) {
+            known += att.blobIds()
+            att.packed?.let { packed[att.blob] = it.bytes }
+            att.displayPacked?.let { p -> att.display?.let { packed[it] = p.bytes } }
+        }
         val recent = now() - KEEP_RECENT_MS
         for (f in local.sortedBy { it.lastModified() }) {
             if (total <= limit || f.lastModified() > recent) return
             if (f.name !in known || f.name in waiting || files.outboxFile(f.name).exists()) continue
             val size = f.length()
             // Never the only copy: the server must have the whole file.
-            if (a.headBlob(f.name) != BlobCipher.encryptedSize(size)) continue
+            if (a.headBlob(f.name) != BlobCipher.encryptedSize(packed[f.name] ?: size)) continue
             if (f.delete()) total -= size
         }
     }

@@ -1,0 +1,36 @@
+{
+  "note": "Each <name>.jxl was made from <name>.jpg by native/jxl and must unpack to exactly those bytes. Every file in \"reject\" must fail to unpack: one has a flipped bit, the other is an ordinary JPEG XL image with no original JPEG inside.",
+  "files": [
+    {
+      "name": "exif",
+      "bytes": 87244,
+      "packed": {
+        "codec": "jxl-jpeg",
+        "bytes": 65627,
+        "sha256": "b373f54dc83db2be3615bd17fd02746cab518d6bf7d302f83ae83702959f3440"
+      }
+    },
+    {
+      "name": "progressive",
+      "bytes": 82153,
+      "packed": {
+        "codec": "jxl-jpeg",
+        "bytes": 67592,
+        "sha256": "eed586f5b9ea6f03dc9ee02d36abca846c73b23a7ece9b55b534423de6717be5"
+      }
+    },
+    {
+      "name": "trailing",
+      "bytes": 88020,
+      "packed": {
+        "codec": "jxl-jpeg",
+        "bytes": 65491,
+        "sha256": "3eaf538c582a10a88505678425c03e22189946522d68e821503d5a06122f4792"
+      }
+    }
+  ],
+  "reject": [
+    "tampered.jxl",
+    "pixels-only.jxl"
+  ]
+}

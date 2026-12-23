@@ -187,8 +187,8 @@ owner. The Android app does not have this property. DESIGN.md §4.6 covers it.
   at desk size, not a different one.
 - **Accessible.** Touch targets of 48 dp on Android, full keyboard operation on web, AA contrast, screen reader
   labels on every control, font scaling honoured.
-- **Small.** The Android download stays within the boilerplate's 3 MB budget; the web app's first load stays
-  under 300 KB compressed, with the importer loaded only when used.
+- **Small.** The Android download stays within 4 MB; the web app's first load stays under 300 KB compressed,
+  with the importer and the photo codec loaded only when used.
 
 ## 7. Platform and constraints
 

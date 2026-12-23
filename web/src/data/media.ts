@@ -6,7 +6,7 @@ import type { Diary } from './diary'
 import type { Attachment, Kind } from './model'
 
 const THUMB = 512
-const DISPLAY = 2560
+const DISPLAY = 2048
 
 export function kindOf(file: File): Kind | null {
   const t = file.type || guessType(file.name)
@@ -61,7 +61,7 @@ async function preparePhoto(file: Blob, type: string): Promise<Prepared> {
     const heic = /heic|heif/.test(type)
     const out = {
       thumb: await jpeg(bmp, bmp.width, bmp.height, THUMB),
-      display: heic ? await jpeg(bmp, bmp.width, bmp.height, DISPLAY, 0.88) : null,
+      display: heic ? await jpeg(bmp, bmp.width, bmp.height, DISPLAY, 0.8) : null,
       width: bmp.width,
       height: bmp.height,
       durationMs: 0,

@@ -11,7 +11,11 @@ import groot.mobile.data.crypto.RecordCipher
 import groot.mobile.data.db.DiaryDb
 import groot.mobile.data.db.DiaryStore
 import groot.mobile.data.media.MediaFiles
+import groot.mobile.data.crypto.BlobCipher
+import groot.mobile.data.model.Attachment
 import groot.mobile.data.model.Entry
+import groot.mobile.data.model.MediaKind
+import groot.mobile.data.model.newId
 import groot.mobile.data.sync.SyncEngine
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -90,7 +94,8 @@ class SyncEngineTest {
     private inner class Device(name: String) {
         val store = DiaryStore(DiaryDb(ApplicationProvider.getApplicationContext(), null))
         val files = MediaFiles(tmp.newFolder(name))
-        val sync = SyncEngine(store, { RecordCipher(mk) }, { server }, files, { true })
+        var limit: Long? = null
+        val sync = SyncEngine(store, { RecordCipher(mk) }, { server }, files, { true }, mediaLimit = { limit })
         fun run() = runBlocking { sync.sync() }
     }
 
@@ -204,5 +209,75 @@ class SyncEngineTest {
 
         assertTrue(b.run())
         assertTrue(b.files.thumb("t1").readBytes().contentEquals(plain.readBytes()))
+    }
+
+    private val day = 24 * 60 * 60 * 1000L
+
+    /** A stored photo of [size] bytes, last opened [daysAgo] days ago, waiting to upload. */
+    private fun Device.photo(size: Int, daysAgo: Int): Attachment {
+        val key = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 3 })
+        val a = Attachment(newId(), null, null, MediaKind.Photo, "image/jpeg", "p.jpg", size.toLong(), 0, 0, 0, key, null, null)
+        val f = files.original(a.blob).apply { writeBytes(ByteArray(size)) }
+        sync.enqueue(a.blob, key, f, isThumb = false, entryId = "e-${a.blob}")
+        f.setLastModified(System.currentTimeMillis() - daysAgo * day)
+        return a
+    }
+
+    private fun Device.save(a: Attachment, id: String = "e-${a.blob}") = store.saveEntry(entry(id, "photo").copy(attachments = listOf(a)))
+
+    @Test
+    fun `over the limit, the files opened longest ago leave the phone and nothing else`() {
+        val d = Device("d")
+        val old = d.photo(1000, daysAgo = 3)
+        val older = d.photo(1000, daysAgo = 9)
+        val today = d.photo(1000, daysAgo = 0)
+        listOf(old, older, today).forEach { d.save(it) }
+        assertTrue(d.run())
+        assertTrue("no limit keeps everything", d.files.original(older.blob).exists())
+
+        d.limit = 2500
+        assertTrue(d.run())
+        assertEquals(listOf(true, false, true), listOf(old, older, today).map { d.files.original(it.blob).exists() })
+
+        d.limit = 0
+        assertTrue(d.run())
+        assertEquals("a file in use stays", listOf(false, false, true), listOf(old, older, today).map { d.files.original(it.blob).exists() })
+    }
+
+    @Test
+    fun `a file the server does not have in full is never removed`() {
+        val d = Device("d")
+        val missing = d.photo(1000, daysAgo = 9)
+        val cut = d.photo(1000, daysAgo = 9)
+        val draft = d.photo(1000, daysAgo = 9)
+        d.save(missing)
+        d.save(cut)
+        assertTrue(d.run())
+        server.blobs.remove(missing.blob)
+        server.blobs[cut.blob] = server.blobs.getValue(cut.blob).copyOf(500)
+        d.limit = 0
+        assertTrue(d.run())
+        assertTrue(listOf(missing, cut, draft).all { d.files.original(it.blob).exists() })
+    }
+
+    @Test
+    fun `the expected encrypted size is the real one`() {
+        for (n in listOf(0, 1, 1000, 1_048_520, 1_048_521, 2_097_080, 2_097_081)) {
+            assertEquals(BlobCipher.encryptBytes(ByteArray(32), "b", ByteArray(n)).size.toLong(), BlobCipher.encryptedSize(n.toLong()))
+        }
+    }
+
+    @Test
+    fun `deleting a conflicted copy keeps the upload its twin still needs`() {
+        val d = Device("d")
+        val a = d.photo(10, daysAgo = 0)
+        d.save(a)
+        d.save(a, id = "copy")
+        d.store.deleteEntry("e-${a.blob}")
+        assertEquals(listOf(a.blob), d.store.outbox().map { it.blobId })
+        assertTrue(d.store.isBlobReferenced(a.blob))
+        d.store.deleteEntry("copy")
+        assertTrue(d.store.outbox().isEmpty())
+        assertTrue(!d.store.isBlobReferenced(a.blob))
     }
 }

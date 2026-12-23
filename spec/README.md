@@ -83,7 +83,7 @@ segments ends with a full last segment, not an extra empty one.
 
 A file that fails any tag, is truncated, or has segments reordered fails as a whole.
 
-Thumbnails are JPEG, longest side 512 px. A HEIC photo also gets a JPEG display copy (`display`).
+Thumbnails are JPEG, longest side 512 px. A HEIC photo also gets a JPEG display copy (`display`), longest side 2048 px.
 
 ## Text references to attachments
 

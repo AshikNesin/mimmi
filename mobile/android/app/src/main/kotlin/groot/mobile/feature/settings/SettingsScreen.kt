@@ -191,6 +191,13 @@ fun SettingsRoute(
                     icon = rememberVectorPainter(AppIcons.video),
                     summary = stringResource(R.string.settings_wifi_only_summary),
                 )
+                SettingsSwitchRow(
+                    stringResource(R.string.settings_keep_all),
+                    checked = prefs.keepAllMedia,
+                    onCheckedChange = { on -> viewModel.update { it.copy(keepAllMedia = on) } },
+                    icon = rememberVectorPainter(AppIcons.image),
+                    summary = stringResource(R.string.settings_keep_all_summary),
+                )
             }
             SettingsSection(stringResource(R.string.about_title)) {
                 SettingsNavigationRow(stringResource(R.string.about_title), onAbout, icon = rememberVectorPainter(AppIcons.book), value = buildInfo.versionName)

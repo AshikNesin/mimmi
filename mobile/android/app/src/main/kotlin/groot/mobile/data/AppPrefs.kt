@@ -15,6 +15,8 @@ data class Prefs(
     val appLock: Boolean = false,
     val lockTimeout: LockTimeout = LockTimeout.Immediately,
     val wifiOnly: Boolean = true,
+    /** Keep every full-size file on the phone, instead of removing the oldest over the storage limit. */
+    val keepAllMedia: Boolean = false,
     val reminder: Boolean = false,
     /** Minutes after midnight. */
     val reminderAt: Int = 21 * 60,
@@ -36,6 +38,7 @@ class AppPrefs(private val sp: SharedPreferences) {
         appLock = sp.getBoolean("app_lock", false),
         lockTimeout = LockTimeout.entries.getOrElse(sp.getInt("lock_timeout", 0)) { LockTimeout.Immediately },
         wifiOnly = sp.getBoolean("wifi_only", true),
+        keepAllMedia = sp.getBoolean("keep_all_media", false),
         reminder = sp.getBoolean("reminder", false),
         reminderAt = sp.getInt("reminder_at", 21 * 60),
         selectedJournal = sp.getString("journal", null),
@@ -51,6 +54,7 @@ class AppPrefs(private val sp: SharedPreferences) {
             .putBoolean("app_lock", n.appLock)
             .putInt("lock_timeout", n.lockTimeout.ordinal)
             .putBoolean("wifi_only", n.wifiOnly)
+            .putBoolean("keep_all_media", n.keepAllMedia)
             .putBoolean("reminder", n.reminder)
             .putInt("reminder_at", n.reminderAt)
             .putString("journal", n.selectedJournal)

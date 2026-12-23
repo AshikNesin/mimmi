@@ -68,7 +68,7 @@ class MediaImporter(private val context: Context, private val files: MediaFiles)
                 if (mime.contains("heic") || mime.contains("heif") || name.lowercase().endsWith(".heic")) {
                     decodeSampled(dest, DISPLAY_PX, rot)?.let { bmp ->
                         displayId = newId()
-                        writeJpeg(bmp, files.original(displayId!!), 88)
+                        writeJpeg(bmp, files.original(displayId!!), 80)
                         bmp.recycle()
                         displayKey = BlobCipher.newKey()
                         out += displayId!! to files.original(displayId!!)
@@ -134,7 +134,7 @@ class MediaImporter(private val context: Context, private val files: MediaFiles)
 
     companion object {
         const val THUMB_PX = 512
-        const val DISPLAY_PX = 2560
+        const val DISPLAY_PX = 2048
 
         fun guessMime(kind: MediaKind, name: String): String = when {
             name.endsWith(".png", true) -> "image/png"

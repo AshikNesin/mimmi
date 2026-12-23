@@ -242,7 +242,7 @@ fun EditorScreen(
     BackHandler(onBack = close)
     // Done on a saved entry with nothing left in it deletes it, so it asks first.
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    val emptied = !state.isNew && state.text.text.isBlank() && state.entry?.attachments.isNullOrEmpty()
+    val emptied = !state.isNew && state.importing == 0 && state.text.text.isBlank() && state.entry?.attachments.isNullOrEmpty()
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().imePadding()) {
         // Close, date line, Done.

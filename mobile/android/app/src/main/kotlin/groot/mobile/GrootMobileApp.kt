@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import groot.kit.buildinfo.BuildInfo
 import groot.kit.log.Log
 import groot.kit.theme.ThemeModeStore
@@ -52,6 +54,7 @@ class AppContainer(context: Context) {
         api = { repository.api() },
         files = files,
         mediaAllowed = { !prefs.current.wifiOnly || unmetered() },
+        mediaLimit = { if (prefs.current.keepAllMedia) null else SyncEngine.MEDIA_LIMIT },
     )
 
     val repository: DiaryRepository = DiaryRepository(
@@ -64,6 +67,9 @@ class AppContainer(context: Context) {
         onChanged = {
             sync.refreshPending()
             if (prefs.current.setupDone) SyncScheduler.syncSoon(appContext)
+        },
+        onImportFailed = {
+            ContextCompat.getMainExecutor(appContext).execute { Toast.makeText(appContext, R.string.attach_failed_late, Toast.LENGTH_LONG).show() }
         },
     )
 

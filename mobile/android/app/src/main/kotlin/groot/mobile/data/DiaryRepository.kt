@@ -49,6 +49,7 @@ class DiaryRepository(
     val sync: SyncEngine,
     private val apiFactory: (String, String) -> DiaryApi = { url, token -> ApiClient(url, token) },
     private val onChanged: () -> Unit = {},
+    private val onImportFailed: () -> Unit = {},
 ) {
     fun api(): DiaryApi? = prefs.current.takeIf { it.serverUrl.isNotEmpty() }?.let { apiFactory(it.serverUrl, it.token) }
 
@@ -143,8 +144,9 @@ class DiaryRepository(
     fun deleteJournal(id: String, moveTo: String?): Boolean {
         if (store.journals().size <= 1) return false
         val entries = store.entries(DiaryStore.Filter(journal = id))
-        if (moveTo == null) entries.forEach { deleteEntryFiles(it.id) }
+        val blobs = if (moveTo == null) entries.flatMap { store.entry(it.id)?.blobIds().orEmpty() } else emptyList()
         store.deleteJournal(id, moveTo)
+        deleteUnusedFiles(blobs)
         if (prefs.current.selectedJournal == id) selectJournal(null)
         onChanged()
         return true
@@ -163,15 +165,17 @@ class DiaryRepository(
     }
 
     fun deleteEntry(id: String) {
-        deleteEntryFiles(id)
+        val blobs = store.entry(id)?.blobIds().orEmpty()
         store.deleteEntry(id)
+        deleteUnusedFiles(blobs)
         onChanged()
     }
 
-    private fun deleteEntryFiles(id: String) {
-        val e = store.entry(id) ?: return
-        e.blobIds().forEach { files.deleteBlob(it) }
-    }
+    /** A conflicted copy shares its files with the entry it came from, so a file goes only with its last entry. */
+    private fun deleteUnusedFiles(blobIds: List<String>) = blobIds.forEach { if (!store.isBlobReferenced(it)) files.deleteBlob(it) }
+
+    /** A file picked in the editor could not be read, and the editor is already closed. */
+    fun reportImportFailed() = onImportFailed()
 
     /** Imports a captured or picked file; the encrypted copies wait in the outbox for upload. */
     suspend fun importMedia(entryId: String, source: android.net.Uri?, file: File?, kind: MediaKind, mime: String? = null): Attachment =
@@ -209,7 +213,10 @@ class DiaryRepository(
         val id = a.display ?: a.blob
         val key = if (a.display != null) a.displayKey else a.key
         val f = files.original(id)
-        if (f.exists()) return@withContext f
+        if (f.exists()) {
+            f.setLastModified(System.currentTimeMillis()) // the storage limit removes what was opened longest ago
+            return@withContext f
+        }
         // Our own capture is still on the phone under its original id.
         if (a.display != null && files.original(a.blob).exists()) return@withContext files.original(a.blob)
         val api = api() ?: return@withContext null

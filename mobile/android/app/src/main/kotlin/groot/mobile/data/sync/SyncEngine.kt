@@ -35,7 +35,7 @@ data class SyncStatus(
 enum class SyncError { Offline, Unauthorized, Server, NotSetUp }
 
 /**
- * Single-flight sync (DESIGN.md §6): push records, pull changes, push blobs, pull thumbnails.
+ * Single-flight sync (DESIGN.md §6): push records, pull changes, push blobs, pull thumbnails, free phone space.
  * Local first: nothing here blocks a save, and every step is safe to repeat.
  */
 class SyncEngine(
@@ -46,6 +46,8 @@ class SyncEngine(
     /** Whether full-size media may upload now (Wi-Fi only by default, S3). */
     private val mediaAllowed: () -> Boolean,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Bytes of full-size files to keep on the phone, or null for no limit. */
+    private val mediaLimit: () -> Long? = { null },
 ) {
     private val mutex = Mutex()
     private val _status = MutableStateFlow(SyncStatus(lastSyncAt = store.getState(LAST_SYNC)?.toLongOrNull()))
@@ -82,6 +84,7 @@ class SyncEngine(
             undecryptable = pull(c, a)
             pushBlobs(a)
             pullThumbnails(a)
+            trimMedia(a)
             null
         } catch (e: HttpException) {
             if (e.code == 401) SyncError.Unauthorized else SyncError.Server
@@ -221,6 +224,26 @@ class SyncEngine(
         }
     }
 
+    // 5. Free phone space: full-size files over the limit go, the ones opened longest ago first.
+    internal fun trimMedia(a: DiaryApi) {
+        val limit = mediaLimit() ?: return
+        val local = files.media.listFiles().orEmpty().filter { it.isFile }
+        var total = local.sumOf { it.length() }
+        if (total <= limit) return
+        val waiting = store.outbox().mapTo(HashSet()) { it.blobId }
+        // Files no entry holds are left alone: they may belong to a draft.
+        val known = store.allEntries().flatMapTo(HashSet()) { it.blobIds() }
+        val recent = now() - KEEP_RECENT_MS
+        for (f in local.sortedBy { it.lastModified() }) {
+            if (total <= limit || f.lastModified() > recent) return
+            if (f.name !in known || f.name in waiting || files.outboxFile(f.name).exists()) continue
+            val size = f.length()
+            // Never the only copy: the server must have the whole file.
+            if (a.headBlob(f.name) != BlobCipher.encryptedSize(size)) continue
+            if (f.delete()) total -= size
+        }
+    }
+
     fun downloadAndDecrypt(a: DiaryApi, blobId: String, keyB64: String, out: File) {
         val enc = File(files.download, "$blobId.enc")
         try {
@@ -243,6 +266,10 @@ class SyncEngine(
     companion object {
         const val CURSOR = "cursor"
         const val LAST_SYNC = "last_sync_at"
+        /** Full-size files kept on the phone unless "Keep everything on this phone" is on. */
+        const val MEDIA_LIMIT = 2L shl 30
+        /** Files opened or added this recently stay, whatever the limit: one may be on screen. */
+        private const val KEEP_RECENT_MS = 60 * 60 * 1000L
         const val CONFLICT_TAG = "conflicted-copy"
     }
 }

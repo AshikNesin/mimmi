@@ -13,9 +13,18 @@ import java.security.SecureRandom
  */
 object BlobCipher {
     private const val SEGMENT = 1 shl 20
+    private const val HEADER = 40
+    private const val TAG = 16
     private val random = SecureRandom()
 
     fun newKey(): ByteArray = ByteArray(32).also(random::nextBytes)
+
+    /** The size of the encrypted form of [plainBytes] bytes (spec/README.md, "Blobs"). */
+    fun encryptedSize(plainBytes: Long): Long {
+        val perSegment = (SEGMENT - TAG).toLong()
+        val segments = maxOf(1L, (plainBytes + HEADER + perSegment - 1) / perSegment)
+        return HEADER + plainBytes + segments * TAG
+    }
 
     private fun aead(key: ByteArray) = AesGcmHkdfStreaming(key, "HmacSha256", 32, SEGMENT, 0)
 

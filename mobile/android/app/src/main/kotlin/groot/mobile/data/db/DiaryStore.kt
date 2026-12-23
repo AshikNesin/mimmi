@@ -224,15 +224,23 @@ class DiaryStore(private val helper: DiaryDb) {
     fun markDeleted(table: RecordTable, id: String) {
         tx {
             val rev = rawQuery("SELECT server_rev FROM ${table.sql} WHERE id = ?", arrayOf(id)).use { if (it.moveToFirst()) it.getLong(0) else return@tx }
+            val blobs = if (table == RecordTable.Entries) entry(id)?.blobIds().orEmpty() else emptyList()
             unindex(this, table, id)
             if (rev == 0L) {
                 delete(table.sql, "id = ?", arrayOf(id))
             } else {
                 update(table.sql, ContentValues().apply { put("deleted", 1); put("dirty", 1) }, "id = ?", arrayOf(id))
             }
-            if (table == RecordTable.Entries) delete("outbox", "entry_id = ?", arrayOf(id))
+            if (table == RecordTable.Entries) dropOutbox(this, id, blobs)
         }
         notifyChanged()
+    }
+
+    /** Forgets a deleted entry's uploads, except files that another entry (a conflicted copy) also holds. */
+    private fun dropOutbox(d: SQLiteDatabase, entryId: String, blobs: List<String>) {
+        val unused = "NOT EXISTS (SELECT 1 FROM entries e WHERE e.deleted = 0 AND instr(e.json, outbox.blob_id) > 0)"
+        d.delete("outbox", "entry_id = ? AND $unused", arrayOf(entryId))
+        blobs.forEach { d.delete("outbox", "blob_id = ? AND $unused", arrayOf(it)) }
     }
 
     data class Filter(
@@ -450,17 +458,19 @@ class DiaryStore(private val helper: DiaryDb) {
         val (table, dirty) = localState(id) ?: return null
         if (dirty) return null
         val e = if (table == RecordTable.Entries) entry(id) else null
+        val blobs = e?.blobIds().orEmpty()
         tx {
             unindex(this, table, id)
             delete(table.sql, "id = ?", arrayOf(id))
-            if (table == RecordTable.Entries) delete("outbox", "entry_id = ?", arrayOf(id))
+            if (table == RecordTable.Entries) dropOutbox(this, id, blobs)
         }
         notifyChanged()
         return e
     }
 
+    /** Whether any entry holds this file, as an original, a thumbnail or a display copy. */
     fun isBlobReferenced(blobId: String): Boolean =
-        db.rawQuery("SELECT 1 FROM attachments WHERE blob_id = ? OR thumb_id = ? LIMIT 1", arrayOf(blobId, blobId)).use { it.moveToFirst() }
+        db.rawQuery("SELECT 1 FROM entries WHERE deleted = 0 AND instr(json, ?) > 0 LIMIT 1", arrayOf(blobId)).use { it.moveToFirst() }
 
     fun getState(k: String): String? = db.rawQuery("SELECT v FROM sync_state WHERE k = ?", arrayOf(k)).use { if (it.moveToFirst()) it.getStringOrNull(0) else null }
 

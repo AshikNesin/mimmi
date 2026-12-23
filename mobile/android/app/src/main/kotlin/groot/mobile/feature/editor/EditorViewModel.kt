@@ -18,9 +18,12 @@ import groot.mobile.data.model.MediaKind
 import groot.mobile.data.model.newId
 import groot.mobile.data.model.splitTags
 import groot.mobile.data.sync.SyncEngine
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +78,9 @@ class EditorViewModel(
     /** The saved entry as it was when editing began; Done compares the stored one with it to spot a change from elsewhere. */
     private var base: Entry? = null
     private var legacy = false
+
+    /** Files still being copied, resized and encrypted. Only touched on the main thread. */
+    private val imports = mutableListOf<Deferred<Attachment?>>()
 
     init {
         viewModelScope.launch {
@@ -198,9 +204,14 @@ class EditorViewModel(
 
     fun addMedia(uri: Uri?, file: File?, kind: MediaKind, mime: String? = null) {
         val e = _state.value.entry ?: return
+        if (_state.value.closed) return
         _state.update { it.copy(importing = it.importing + 1, importFailed = false) }
+        // Not cancelled when the screen closes: Done hands an unfinished import to [attachLate].
+        val import = viewModelScope.async(NonCancellable) { runCatching { repo.importMedia(e.id, uri, file, kind, mime) }.getOrNull() }
+        imports += import
         viewModelScope.launch {
-            val a = runCatching { repo.importMedia(e.id, uri, file, kind, mime) }.getOrNull()
+            val a = import.await()
+            imports -= import
             _state.update { it.copy(importing = it.importing - 1, importFailed = a == null || it.importFailed) }
             if (a != null) mutate { it.copy(attachments = it.attachments + a) }
         }
@@ -222,19 +233,26 @@ class EditorViewModel(
         onText(TextFieldValue(r.text, TextRange(r.start)))
     }
 
-    /** Done: save and return at once; upload happens behind it. An empty new entry is simply dropped. */
+    /**
+     * Done: save and return at once; upload happens behind it, and so does the rest of an import still running.
+     * An empty new entry is simply dropped.
+     */
     fun done() {
         val s = _state.value
         if (s.closed) return
         val e = currentEntry() ?: return
+        val late = imports.toList()
         val empty = e.text.isBlank() && e.attachments.isEmpty()
         _state.update { it.copy(closed = true) }
-        finish {
+        // A new entry with nothing in it but a photo that is not ready: [attachLate] saves it once there is something to save.
+        val waits = empty && s.isNew && late.isNotEmpty()
+        finish(then = { if (late.isNotEmpty()) attachLate(e, late, create = waits) }) {
+            if (waits) return@finish
             // Another device changed this entry while it was open here: nothing is lost (S6). This edit is saved,
             // and the other one is kept beside it as a conflicted copy, the same as when two saves meet at the server.
             val stored = repo.store.entry(e.id)
             val theirs = stored?.takeIf { now -> base?.let { differs(now, it) } == true && differs(now, e) }
-            if (empty) {
+            if (empty && late.isEmpty()) {
                 if (!s.isNew && theirs == null) repo.deleteEntry(e.id)
             } else if (s.changed || s.isNew) {
                 theirs?.let { repo.saveEntry(it.copy(id = newId(), tags = (it.tags + SyncEngine.CONFLICT_TAG).distinct())) }
@@ -243,11 +261,27 @@ class EditorViewModel(
         }
     }
 
+    /** Adds files that finished importing after Done to the entry, as it is by then; [create] saves [e] with them. */
+    private suspend fun attachLate(e: Entry, late: List<Deferred<Attachment?>>, create: Boolean) {
+        val got = late.awaitAll()
+        val ready = got.filterNotNull()
+        val target = if (create) e.copy(tags = e.tags.distinct()) else repo.store.entry(e.id)
+        if (target == null) {
+            ready.forEach { repo.discardAttachment(it) } // deleted in the meantime
+            return
+        }
+        if (ready.isNotEmpty()) {
+            repo.saveEntry(target.copy(attachments = target.attachments + ready, editedAt = ZonedDateTime.now().toOffsetDateTime()))
+        }
+        if (null in got) repo.reportImportFailed()
+    }
+
     fun discard() {
         val s = _state.value
         if (s.closed) return
+        val late = imports.toList()
         _state.update { it.copy(closed = true) }
-        finish {
+        finish(then = { late.awaitAll().filterNotNull().forEach { repo.discardAttachment(it) } }) {
             if (s.isNew) s.entry?.attachments?.forEach { repo.discardAttachment(it) }
         }
     }
@@ -255,9 +289,9 @@ class EditorViewModel(
     /**
      * Runs the last write and clears the draft. The screen closes at once, which cancels [viewModelScope], so this
      * must not be cancellable; and a draft write already under way has to land first, or it would outlive the
-     * entry and come back as the next new entry.
+     * entry and come back as the next new entry. [then] runs last, once the draft is gone.
      */
-    private fun finish(write: () -> Unit) {
+    private fun finish(then: suspend () -> Unit, write: () -> Unit) {
         val pending = draftJob
         pending?.cancel()
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
@@ -265,6 +299,7 @@ class EditorViewModel(
             write()
             repo.store.setState(draftKey, null)
             if (legacy) repo.store.setState(DRAFT_KEY, null)
+            then()
         }
     }
 

@@ -414,7 +414,10 @@ after each save, and every 30 seconds).
    exponential backoff, unmetered network by default (S3). The entry itself syncs without waiting, so another
    device may briefly show "media still uploading".
 4. **Pull blobs.** Thumbnails eagerly after a pull; originals on demand when an entry is opened, decrypted to
-   app-private storage and kept.
+   app-private storage.
+5. **Free phone space.** When full-size files take more than 2 GB, the ones opened longest ago are deleted, but
+   only if `HEAD` says the server has the whole file. Thumbnails, files still to upload and files opened in the
+   last hour always stay. "Keep everything on this phone" in Settings turns this off.
 
 Restore (S4) is the same loop from cursor 0 after the key check.
 

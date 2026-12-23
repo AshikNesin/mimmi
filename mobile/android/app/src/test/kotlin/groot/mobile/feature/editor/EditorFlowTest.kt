@@ -17,6 +17,7 @@ import groot.kit.theme.ThemeMode
 import groot.mobile.GrootMobileApp
 import groot.mobile.data.model.Entry
 import groot.mobile.data.model.Journal
+import groot.mobile.data.model.MediaKind
 import groot.mobile.data.model.Template
 import groot.mobile.data.model.newId
 import groot.mobile.ui.brand.BrandPalette
@@ -74,6 +75,8 @@ class EditorFlowTest {
     private fun await(what: () -> Boolean) {
         compose.waitUntil(5_000) {
             Thread.sleep(10)
+            // Work that ends on the main thread after the editor closed has no frame left to carry it.
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
             what()
         }
         compose.waitForIdle()
@@ -302,5 +305,52 @@ class EditorFlowTest {
         assertEquals("Entry A, half written", again.state.value.text.text)
         assertTrue(again.state.value.changed)
         editing.discard()
+    }
+
+    private fun photo() = java.io.File(container.files.capture, "${newId()}.jpg").apply { writeBytes(ByteArray(3_000) { it.toByte() }) }
+
+    /** The import comes back to the main thread, which this test is holding, so it is always still running here. */
+    private fun EditorViewModel.addPhotoThenDone() = compose.runOnUiThread {
+        addMedia(null, photo(), MediaKind.Photo, "image/jpeg")
+        assertEquals(1, state.value.importing)
+        done()
+    }
+
+    @Test
+    fun `Done while a photo is still importing keeps the photo`() {
+        val vm = open()
+        field().performTextInput("At the lake")
+        vm.addPhotoThenDone()
+        await { closed == 1 && saved("At the lake")?.attachments?.size == 1 }
+        val a = saved("At the lake")!!.attachments.single()
+        assertTrue(container.files.original(a.blob).exists())
+        assertEquals(1, store.allEntries().size)
+        await { store.getState(EditorViewModel.DRAFT_KEY) == null }
+    }
+
+    @Test
+    fun `Done on a new entry with only an importing photo still makes the entry`() {
+        open().addPhotoThenDone()
+        await { store.allEntries().singleOrNull()?.attachments?.size == 1 }
+    }
+
+    @Test
+    fun `Done on a saved entry adds the late photo to it and keeps its text`() {
+        val e = Entry.blank(journal.id).copy(text = "Saved text")
+        store.saveEntry(e, dirty = false, serverRev = 1)
+        open(e.id).addPhotoThenDone()
+        await { store.entry(e.id)?.attachments?.size == 1 }
+        assertEquals("Saved text", store.entry(e.id)!!.text)
+    }
+
+    @Test
+    fun `discarding while a photo is importing leaves no file behind`() {
+        val vm = open()
+        compose.runOnUiThread {
+            vm.addMedia(null, photo(), MediaKind.Photo, "image/jpeg")
+            vm.discard()
+        }
+        await { container.files.capture.list()!!.isEmpty() && container.files.media.list()!!.isEmpty() && store.outbox().isEmpty() }
+        assertTrue(store.allEntries().isEmpty())
     }
 }

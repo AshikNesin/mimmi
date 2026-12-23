@@ -25,6 +25,7 @@
     <string name="app_name">Mimmi</string>
     <string name="back">Back</string>
     <string name="attach_failed">Couldn’t add that file</string>
+    <string name="attach_failed_late">A file couldn’t be added to your entry</string>
     <string name="calendar_empty">No entries this month</string>
     <string name="cancel">Cancel</string>
     <string name="change_date">Change date and time</string>
@@ -159,6 +160,8 @@
     <string name="settings_title">Settings</string>
     <string name="settings_wifi_only">Media on Wi‑Fi only</string>
     <string name="settings_wifi_only_summary">Text always syncs. Photos, videos and voice wait for Wi‑Fi.</string>
+    <string name="settings_keep_all">Keep everything on this phone</string>
+    <string name="settings_keep_all_summary">When off, full-size photos and videos past 2 GB are removed here once they are on your server. Opening one again needs a connection.</string>
     <string name="settings_writing">Writing</string>
     <string name="settings_appearance">Appearance</string>
     <string name="shown_at_top">Shown at the top</string>

@@ -65,7 +65,10 @@ files), CameraX (the system camera does capture), a Markdown UI library (the ren
 commonmark's tree), a DI framework (an `AppContainer` wired by hand, as in tiny-agents), a JSON library
 (`org.json`), Firebase of any kind.
 
-Each addition needs a size note against the boilerplate's 3 MB download budget (`pnpm size:android`).
+Photos are packed by **libjxl** (`native/jxl/`): a two-function C wrapper, compiled for arm64 and 32-bit ARM and
+committed as `libmimmijxl.so`, so app builds and CI need no NDK. It adds about 1 MB to the download, which is why
+the budget is 4 MB rather than the boilerplate's 3 MB. Each addition needs a size note against it
+(`pnpm size:android`).
 
 ### Web
 
@@ -129,7 +132,8 @@ does not know what kind of record it holds. Three kinds exist in v1.
     { "blob": "uuid-v4", "thumb": "uuid-v4", "display": "uuid-v4 or null",
       "kind": "photo|video|voice", "mime": "image/jpeg", "name": "IMG_2041.jpg",
       "bytes": 2481133, "duration_ms": 0, "width": 4000, "height": 3000,
-      "key": "base64 32 bytes", "thumb_key": "base64", "display_key": "base64 or null" }
+      "key": "base64 32 bytes", "thumb_key": "base64", "display_key": "base64 or null",
+      "packed": { "codec": "jxl-jpeg", "bytes": 2002274, "sha256": "hex, of the original" } }
   ],
   "source": { "app": "dayone", "uuid": "…", "journal": "Journal", "extra": { } }
 }
@@ -241,6 +245,11 @@ constant memory, and a truncated or reordered file fails authentication.
 Thumbnails (longest side 512 px, JPEG) are made by the client that adds the media, because the server cannot.
 A voice note has no thumbnail.
 
+A JPEG is stored as JPEG XL that unpacks to exactly the same file (spec/README.md, "Packed photos"), which saves
+about 19%. The client does it before encryption, because the server only ever has ciphertext, and it checks every
+byte first. Other formats are stored as they are: HEIC, WebP and video are already compressed, and re-encoding
+them without loss makes them several times larger.
+
 ### 4.4 Key check
 
 On first setup the device uploads `AES-GCM(K_check, "mimmi-keycheck")` once. A new device or browser fetches it
@@ -284,7 +293,8 @@ tailnet access rules can also limit which devices may reach it, independently of
 | Has a locked or wiped phone | Nothing. |
 
 Mitigations for the web row: the server sends a strict content security policy (`default-src 'self'`,
-`connect-src 'self'`, `img-src 'self' blob:`, `media-src blob:`, no inline script, no third-party origin), so
+`connect-src 'self'`, `img-src 'self' blob:`, `media-src blob:`, no inline script, no third-party origin). Its one
+allowance, `'wasm-unsafe-eval'`, lets the page run its own WebAssembly photo codec, not JavaScript `eval`. So
 an injected string cannot run or phone home; the app loads nothing from other hosts; and the Android app
 remains the client to trust if the NAS itself is ever in doubt.
 
@@ -434,7 +444,7 @@ IndexedDB until the save succeeds (E7).
 
 | Kind | Capture | Stored as | Playback |
 |---|---|---|---|
-| Photo | `ActivityResultContracts.TakePicture` into an app-private file, or `PickVisualMedia` (copied in) | Original; plus a JPEG display copy if HEIC | `BitmapFactory` with downsampling; pinch-zoom viewer |
+| Photo | `ActivityResultContracts.TakePicture` into an app-private file, or `PickVisualMedia` (copied in) | Original, packed if JPEG (§4.3); plus a JPEG display copy if HEIC. The phone's own copy stays a plain JPEG | `BitmapFactory` with downsampling; pinch-zoom viewer |
 | Video | `CaptureVideo`, or `PickVisualMedia` | Original MP4, no transcoding, up to 2 GB | `VideoView`; poster from `MediaMetadataRetriever` |
 | Voice | In-app `MediaRecorder`, AAC in `.m4a`, mono, 64 kbps | As recorded | `MediaPlayer` with a seek bar |
 
@@ -448,6 +458,7 @@ recording.
 | Step | How |
 |---|---|
 | Add | File picker or drag and drop. Thumbnail from a canvas (image) or a seeked `<video>` frame. |
+| Pack | A JPEG goes through libjxl (WebAssembly, loaded on first use) in a worker (§4.3). |
 | Encrypt and upload | Read the file in 1 MB slices, encrypt each, collect into a `Blob` (which the browser may keep on disk), `PUT` it. |
 | View | Thumbnails decrypt to object URLs. Originals download, decrypt segment by segment into a `Blob`, and play from an object URL. |
 | Limits | Inline play up to 500 MB; larger files offer "Download decrypted". A format the browser cannot play shows the poster and the same button. |
@@ -703,7 +714,8 @@ Three columns at desk width, collapsing to one at phone width (list, then entry,
 - **Shared vectors (`spec/vectors/`):** records and blobs encrypted by the Android implementation with fixed
   keys and nonces. The Kotlin tests and the TypeScript tests both decrypt them and both must fail the tampered
   ones (a flipped byte, a truncated file, a swapped id). Blob vectors include sizes just under, at and over
-  one segment.
+  one segment. `packed/` holds JPEGs with their packed form, checked by the web tests and, on a phone or
+  emulator, by `./gradlew :app:connectedDebugAndroidTest`.
 - **Markdown (`spec/markdown/`):** sample documents and expected structure, checked by both renderers.
 - **Server:** `httptest` against a temp directory and real SQLite: revision conflicts, change-log ordering,
   blob idempotency, range requests, auth failures, size limits, the orphan sweep, the security headers.

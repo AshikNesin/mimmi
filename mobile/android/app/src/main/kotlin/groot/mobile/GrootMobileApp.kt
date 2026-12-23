@@ -16,8 +16,10 @@ import groot.mobile.data.crypto.Vault
 import groot.mobile.data.db.DiaryDb
 import groot.mobile.data.db.DiaryStore
 import groot.mobile.data.markdown.Prompts
+import groot.mobile.data.media.JxlCodec
 import groot.mobile.data.media.MediaFiles
 import groot.mobile.data.media.MediaImporter
+import groot.mobile.data.media.Packing
 import groot.mobile.data.media.VoiceRecorder
 import groot.mobile.data.sync.SyncEngine
 import groot.mobile.data.sync.SyncScheduler
@@ -45,6 +47,7 @@ class AppContainer(context: Context) {
     val vault = Vault(KeystoreKeyStorage(File(root, "master.key")))
     val store = DiaryStore(DiaryDb(appContext))
     val files = MediaFiles(root)
+    private val packing = Packing(files, JxlCodec(appContext))
     val prompts: Prompts by lazy { Prompts.load(appContext) }
     val recorder: VoiceRecorder by lazy { VoiceRecorder(appContext) }
 
@@ -62,8 +65,9 @@ class AppContainer(context: Context) {
         vault = vault,
         prefs = prefs,
         files = files,
-        importer = MediaImporter(appContext, files),
+        importer = MediaImporter(appContext, files, packing),
         sync = sync,
+        packing = packing,
         onChanged = {
             sync.refreshPending()
             if (prefs.current.setupDone) SyncScheduler.syncSoon(appContext)

@@ -85,6 +85,28 @@ A file that fails any tag, is truncated, or has segments reordered fails as a wh
 
 Thumbnails are JPEG, longest side 512 px. A HEIC photo also gets a JPEG display copy (`display`), longest side 2048 px.
 
+## Packed photos
+
+A JPEG may be stored as a JPEG XL file that gives back exactly the same JPEG, about a fifth smaller. The blob
+(`blob`, or `display` for a display copy) then holds the JPEG XL file, and the attachment says so:
+
+```json
+"packed":         { "codec": "jxl-jpeg", "bytes": 3310000, "sha256": "64 lowercase hex digits" },
+"display_packed": { "codec": "jxl-jpeg", "bytes": 310000,  "sha256": "…" }
+```
+
+- `bytes` is the size of the JPEG XL file before encryption; `sha256` is of the original JPEG.
+- `mime`, `name` and `bytes` on the attachment always describe the original. Without `packed`, the blob is the
+  original.
+- **Writing:** pack only a file that starts with `FF D8 FF`, of at most 64 MiB and 24 000 000 pixels. Unpack the
+  result and compare every byte before storing it. Store the original if anything fails, or if the packed file is
+  larger than 95% of it. Adding a photo never fails because of packing.
+- **Reading:** unpack and compare `sha256`. If either fails, or the codec is unknown, report the file as
+  unavailable. A JPEG XL file without the data to rebuild its JPEG is an error; it is never re-encoded into a new
+  JPEG. No client shows or exports the JPEG XL file itself.
+
+Both clients use the same C code for this, `native/jxl/`.
+
 ## Text references to attachments
 
 `![](mimmi:<blob id>)` in an entry's Markdown places that attachment at that point (W4). Any other image URL is
@@ -92,6 +114,7 @@ rendered as a plain link.
 
 ## Vectors
 
-`vectors/records.json`, `vectors/blobs.json`, `vectors/recovery.json`: see the `note` field in each file.
+`vectors/records.json`, `vectors/blobs.json`, `vectors/recovery.json`,
+`vectors/packed/packed.json`: see the `note` field in each file.
 `markdown/` holds a sample document and the structure it must render as. `prompts.json` is the prompt list
 shared by both apps (prompt of the day = `prompts[dayOfYear(local date, 1-based) mod prompts.length]`).

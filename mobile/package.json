@@ -18,7 +18,7 @@
     "android:test": "cd android && ./gradlew testDebugUnitTest",
     "android:lint": "cd android && ./gradlew lintDebug",
     "android:build": "cd android && ./gradlew assembleDebug",
-    "size:android": "bash scripts/size/android-size.sh",
+    "size:android": "ANDROID_SIZE_BUDGET_BYTES=4194304 bash scripts/size/android-size.sh",
     "ios:test": "xcodebuild test -project ios/GrootMobile.xcodeproj -scheme GrootMobile -testPlan Unit -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO && cd ios/GrootKit && xcodebuild test -scheme GrootKit -destination 'platform=iOS Simulator,name=iPhone 17'",
     "ios:lint": "swiftlint lint --strict",
     "size:ios": "bash scripts/size/ios-size.sh",

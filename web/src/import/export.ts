@@ -1,7 +1,5 @@
 // I7: the whole diary, decrypted, as a zip of Markdown files plus media.
 import { BlobWriter, configure, TextReader, ZipWriter, BlobReader } from '@zip.js/zip.js'
-import { decryptBlob } from '../crypto/blob'
-import { fromB64 } from '../crypto/bytes'
 import type { Diary } from '../data/diary'
 import { entryDate, type Attachment, type Entry } from '../data/model'
 import { title } from '../data/text'
@@ -66,9 +64,7 @@ export async function exportDiary(diary: Diary, progress: (s: string) => void): 
     for (const a of e.attachments) {
       progress(`Exporting entry ${n + 1} of ${entries.length}: ${a.name || a.kind}…`)
       try {
-        const enc = await diary.api.getBlob(a.blob)
-        const plain = await decryptBlob(fromB64(a.key), a.blob, enc)
-        await zip.add(mediaPath(a), new BlobReader(plain))
+        await zip.add(mediaPath(a), new BlobReader(await diary.readFile(a)))
       } catch {
         await zip.add(`${mediaPath(a)}.missing.txt`, new TextReader(`Could not download ${a.name} (${a.blob}).\n`))
       }

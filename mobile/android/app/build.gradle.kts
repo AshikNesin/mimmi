@@ -26,12 +26,16 @@ android {
         applicationId = "io.nesin.mimmi"
         versionName = versionProps.getProperty("VERSION_NAME")
         versionCode = versionProps.getProperty("VERSION_CODE").toInt()
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
     }
 
     buildFeatures {
         buildConfig = true
     }
+
+    // The packed photo vectors both apps are tested against.
+    sourceSets.getByName("androidTest").assets.srcDir("../../../spec/vectors/packed")
 }
 
 roborazzi {
@@ -60,6 +64,10 @@ dependencies {
     implementation(libs.commonmark)
     implementation(libs.commonmark.strikethrough)
     implementation(libs.commonmark.tasklist)
+
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)

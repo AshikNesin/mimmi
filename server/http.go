@@ -55,7 +55,9 @@ func (s *Server) auth(next http.Handler) http.Handler {
 	})
 }
 
-const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; " +
+// 'wasm-unsafe-eval' lets the page run its own WebAssembly (the lossless photo codec, web/src/jxl). It does not allow
+// JavaScript eval, and the .wasm file still has to come from this server (connect-src).
+const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; " +
 	"connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; worker-src 'self' blob:"
 
 func securityHeaders(next http.Handler) http.Handler {

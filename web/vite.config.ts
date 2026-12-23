@@ -11,6 +11,7 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: false,
   },
+  worker: { format: 'es' },
   server: {
     fs: { allow: ['..'] },
     proxy: { '/v1': 'http://127.0.0.1:8484' },

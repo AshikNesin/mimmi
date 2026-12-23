@@ -5,6 +5,7 @@ import { decryptRecord, encryptRecord, type Keys } from '../crypto/record'
 import { HttpError, OfflineError, type DiaryApi } from './api'
 import type { Cache, CachedRecord } from './cache'
 import { blobIds, CONFLICT_TAG, newId, starterTemplates, type AnyRecord, type Attachment, type Entry, type Journal, type Template } from './model'
+import { unpackJpeg } from './packing'
 
 export type SyncError = 'offline' | 'unauthorized' | 'server'
 
@@ -313,12 +314,12 @@ export class Diary {
 
   // ---------- media ----------
 
-  /** Encrypts a file into the outbox (kept in IndexedDB until uploaded) and returns its blob id. */
-  async enqueueBlob(plain: Blob, key: Uint8Array<ArrayBuffer>, id = newId()): Promise<string> {
+  /** Encrypts a file into the outbox (kept in IndexedDB until uploaded) and returns its blob id. `view` is what to show for it. */
+  async enqueueBlob(plain: Blob, key: Uint8Array<ArrayBuffer>, view = plain, id = newId()): Promise<string> {
     const enc = await encryptBlob(key, id, plain)
     await this.cache.putOutbox({ id, data: enc })
     this.outboxIds.add(id)
-    this.urls.set(id, Promise.resolve(URL.createObjectURL(plain)))
+    this.urls.set(id, Promise.resolve(URL.createObjectURL(view)))
     this.setStatus({ pending: this.pendingCount() })
     return id
   }
@@ -359,18 +360,21 @@ export class Diary {
     return p
   }
 
+  /** Downloads, decrypts and, when it is stored packed, unpacks the original file or its display copy. */
+  async readFile(a: Attachment, display = false, onProgress?: (got: number, total: number) => void): Promise<Blob> {
+    const id = display ? a.display! : a.blob
+    const type = display ? 'image/jpeg' : a.mime
+    const packed = display ? a.display_packed : a.packed
+    const plain = await decryptBlob(fromB64(display ? a.display_key! : a.key), id, await this.api.getBlob(id, onProgress), type)
+    return packed ? unpackJpeg(packed, plain, type) : plain
+  }
+
   /** Object URL of the viewable file: the JPEG display copy for HEIC, otherwise the original. */
   mediaUrl(a: Attachment, onProgress?: (got: number, total: number) => void, original = false): Promise<string | null> {
-    const useDisplay = !original && a.display && a.display_key
-    const id = useDisplay ? a.display! : a.blob
-    const key = useDisplay ? a.display_key! : a.key
-    const type = useDisplay ? 'image/jpeg' : a.mime
+    const id = !original && a.display && a.display_key ? a.display : a.blob
     const hit = this.urls.get(id)
     if (hit) return hit
-    const p = (async () => {
-      const enc = await this.api.getBlob(id, onProgress)
-      return URL.createObjectURL(await decryptBlob(fromB64(key), id, enc, type))
-    })()
+    const p = this.readFile(a, id !== a.blob, onProgress).then((f) => URL.createObjectURL(f))
     this.urls.set(id, p)
     p.catch(() => this.urls.delete(id))
     return p

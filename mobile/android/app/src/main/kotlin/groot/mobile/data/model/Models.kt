@@ -23,6 +23,20 @@ enum class MediaKind(val wire: String) {
     }
 }
 
+/**
+ * How a blob holds a file in a smaller, exactly reversible form (spec/README.md, "Packed photos").
+ * [bytes] is the packed size; [sha256] is of the original, in lowercase hex.
+ */
+data class Packed(val codec: String, val bytes: Long, val sha256: String) {
+    fun toJson(): JSONObject = JSONObject().put("codec", codec).put("bytes", bytes).put("sha256", sha256)
+
+    companion object {
+        const val JXL_JPEG = "jxl-jpeg"
+
+        fun fromJson(o: JSONObject) = Packed(o.optString("codec"), o.optLong("bytes"), o.optString("sha256"))
+    }
+}
+
 data class Attachment(
     val blob: String,
     val thumb: String?,
@@ -37,6 +51,9 @@ data class Attachment(
     val key: String,
     val thumbKey: String?,
     val displayKey: String?,
+    /** Set when [blob] holds the file packed. [mime], [name] and [bytes] always describe the original. */
+    val packed: Packed? = null,
+    val displayPacked: Packed? = null,
     val raw: JSONObject = JSONObject(),
 ) {
     fun blobIds(): List<String> = listOfNotNull(blob, thumb, display)
@@ -55,6 +72,8 @@ data class Attachment(
         put("key", key)
         put("thumb_key", thumbKey ?: JSONObject.NULL)
         put("display_key", displayKey ?: JSONObject.NULL)
+        packed?.let { put("packed", it.toJson()) }
+        displayPacked?.let { put("display_packed", it.toJson()) }
     }
 
     companion object {
@@ -72,6 +91,8 @@ data class Attachment(
             key = o.getString("key"),
             thumbKey = o.optStringOrNull("thumb_key"),
             displayKey = o.optStringOrNull("display_key"),
+            packed = o.optJSONObject("packed")?.let(Packed::fromJson),
+            displayPacked = o.optJSONObject("display_packed")?.let(Packed::fromJson),
             raw = o,
         )
     }

@@ -4,6 +4,7 @@ import { newBlobKey } from '../crypto/blob'
 import { toB64 } from '../crypto/bytes'
 import type { Diary } from './diary'
 import type { Attachment, Kind } from './model'
+import { packJpeg } from './packing'
 
 const THUMB = 512
 const DISPLAY = 2048
@@ -128,13 +129,15 @@ export const MAX_BLOB = 2 * 1024 ** 3
  * the outbox; the importer passes `direct` to upload each one at once instead.
  */
 export async function addMedia(diary: Diary, file: Blob, name: string, type?: string, direct = false): Promise<Attachment> {
-  const store = (b: Blob, k: Uint8Array<ArrayBuffer>) => (direct ? diary.uploadBlob(b, k) : diary.enqueueBlob(b, k))
+  // `view` is what to show from this browser's memory: always the file itself, never its packed form.
+  const store = (b: Blob, k: Uint8Array<ArrayBuffer>, view = b) => (direct ? diary.uploadBlob(b, k) : diary.enqueueBlob(b, k, view))
   const mime = type || (file instanceof File && file.type) || guessType(name)
   const kind: Kind = mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'voice' : 'photo'
   if (file.size > MAX_BLOB) throw new Error('too_large')
   const p = kind === 'photo' ? await preparePhoto(file, mime) : kind === 'video' ? await prepareVideo(file) : await prepareVoice(file)
   const key = newBlobKey()
-  const blob = await store(file, key)
+  const small = kind === 'photo' ? await packJpeg(file) : null
+  const blob = await store(small?.data ?? file, key, file)
   let thumb: string | null = null
   let thumbKey: Uint8Array<ArrayBuffer> | null = null
   if (p.thumb) {
@@ -143,9 +146,10 @@ export async function addMedia(diary: Diary, file: Blob, name: string, type?: st
   }
   let display: string | null = null
   let displayKey: Uint8Array<ArrayBuffer> | null = null
+  const smallDisplay = p.display ? await packJpeg(p.display) : null
   if (p.display) {
     displayKey = newBlobKey()
-    display = await store(p.display, displayKey)
+    display = await store(smallDisplay?.data ?? p.display, displayKey, p.display)
   }
   return {
     blob,
@@ -161,5 +165,7 @@ export async function addMedia(diary: Diary, file: Blob, name: string, type?: st
     key: toB64(key),
     thumb_key: thumbKey ? toB64(thumbKey) : null,
     display_key: displayKey ? toB64(displayKey) : null,
+    ...(small && { packed: small.packed }),
+    ...(smallDisplay && { display_packed: smallDisplay.packed }),
   }
 }

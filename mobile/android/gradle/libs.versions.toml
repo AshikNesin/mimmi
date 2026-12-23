@@ -23,6 +23,7 @@ tink = "1.24.0"
 work = "2.12.0"
 biometric = "1.4.0"
 commonmark = "0.33.0"
+androidxTestRunner = "1.5.2"
 
 [libraries]
 # Kit runtime
@@ -63,6 +64,9 @@ androidx-biometric = { group = "androidx.biometric", name = "biometric", version
 commonmark = { group = "org.commonmark", name = "commonmark", version.ref = "commonmark" }
 commonmark-strikethrough = { group = "org.commonmark", name = "commonmark-ext-gfm-strikethrough", version.ref = "commonmark" }
 commonmark-tasklist = { group = "org.commonmark", name = "commonmark-ext-task-list-items", version.ref = "commonmark" }
+
+# Mimmi, on-device test only
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 
 # build-logic (compileOnly)
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }

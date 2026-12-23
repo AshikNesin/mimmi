@@ -17,13 +17,14 @@ import java.util.Base64
 
 /**
  * Turns a captured or picked file into an [Attachment]: copies it into app-private storage, reads its size and
- * duration, makes the thumbnail (and a JPEG display copy for HEIC), and gives each file its own key.
+ * duration, makes the thumbnail (and a JPEG display copy for HEIC), gives each file its own key, and packs JPEGs.
  * Thumbnails are made here because the server cannot (DESIGN.md §4.3).
  */
-class MediaImporter(private val context: Context, private val files: MediaFiles) {
+class MediaImporter(private val context: Context, private val files: MediaFiles, private val packing: Packing) {
     private val b64 = Base64.getEncoder()
 
-    data class Imported(val attachment: Attachment, val files: List<Pair<String, File>>, val thumbIds: Set<String>)
+    /** [files] is what to encrypt and upload for each blob id; [temporary] ones are deleted after that. */
+    data class Imported(val attachment: Attachment, val files: List<Pair<String, File>>, val thumbIds: Set<String>, val temporary: List<File>)
 
     fun fromUri(uri: Uri, kind: MediaKind): Imported {
         val cr = context.contentResolver
@@ -100,6 +101,9 @@ class MediaImporter(private val context: Context, private val files: MediaFiles)
                 }
             }
         }
+        // The phone keeps the plain JPEG for viewing; only what is uploaded is packed.
+        val packed = if (kind == MediaKind.Photo) packing.pack(dest) else null
+        val displayPacked = displayId?.let { packing.pack(files.original(it)) }
         val att = Attachment(
             blob = blob,
             thumb = thumbId,
@@ -114,8 +118,17 @@ class MediaImporter(private val context: Context, private val files: MediaFiles)
             key = b64.encodeToString(key),
             thumbKey = thumbKey?.let(b64::encodeToString),
             displayKey = displayKey?.let(b64::encodeToString),
+            packed = packed?.packed,
+            displayPacked = displayPacked?.packed,
         )
-        return Imported(att, out, setOfNotNull(thumbId))
+        val upload = out.map { (id, f) ->
+            id to when (id) {
+                blob -> packed?.file ?: f
+                displayId -> displayPacked?.file ?: f
+                else -> f
+            }
+        }
+        return Imported(att, upload, setOfNotNull(thumbId), listOfNotNull(packed?.file, displayPacked?.file))
     }
 
     private fun imageSize(f: File): Triple<Int, Int, Int> {

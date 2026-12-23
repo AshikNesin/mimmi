@@ -8,6 +8,7 @@ import groot.mobile.data.crypto.Vault
 import groot.mobile.data.db.DiaryStore
 import groot.mobile.data.media.MediaFiles
 import groot.mobile.data.media.MediaImporter
+import groot.mobile.data.media.Packing
 import groot.mobile.data.model.Attachment
 import groot.mobile.data.model.Entry
 import groot.mobile.data.model.Journal
@@ -47,6 +48,7 @@ class DiaryRepository(
     val files: MediaFiles,
     private val importer: MediaImporter,
     val sync: SyncEngine,
+    private val packing: Packing,
     private val apiFactory: (String, String) -> DiaryApi = { url, token -> ApiClient(url, token) },
     private val onChanged: () -> Unit = {},
     private val onImportFailed: () -> Unit = {},
@@ -187,13 +189,17 @@ class DiaryRepository(
                 importer.fromFile(f, newId(), kind, mime ?: MediaImporter.guessMime(kind, f.name), f.name)
             }
             val a = imported.attachment
-            for ((blobId, plain) in imported.files) {
-                val key = when (blobId) {
-                    a.thumb -> a.thumbKey!!
-                    a.display -> a.displayKey!!
-                    else -> a.key
+            try {
+                for ((blobId, plain) in imported.files) {
+                    val key = when (blobId) {
+                        a.thumb -> a.thumbKey!!
+                        a.display -> a.displayKey!!
+                        else -> a.key
+                    }
+                    sync.enqueue(blobId, key, plain, isThumb = blobId in imported.thumbIds, entryId = entryId)
                 }
-                sync.enqueue(blobId, key, plain, isThumb = blobId in imported.thumbIds, entryId = entryId)
+            } finally {
+                imported.temporary.forEach { it.delete() }
             }
             a
         }
@@ -212,6 +218,7 @@ class DiaryRepository(
     suspend fun originalFile(a: Attachment): File? = withContext(Dispatchers.IO) {
         val id = a.display ?: a.blob
         val key = if (a.display != null) a.displayKey else a.key
+        val packed = if (a.display != null) a.displayPacked else a.packed
         val f = files.original(id)
         if (f.exists()) {
             f.setLastModified(System.currentTimeMillis()) // the storage limit removes what was opened longest ago
@@ -221,7 +228,18 @@ class DiaryRepository(
         if (a.display != null && files.original(a.blob).exists()) return@withContext files.original(a.blob)
         val api = api() ?: return@withContext null
         try {
-            sync.downloadAndDecrypt(api, id, key ?: return@withContext null, f)
+            key ?: return@withContext null
+            if (packed == null) {
+                sync.downloadAndDecrypt(api, id, key, f)
+            } else {
+                val stored = File.createTempFile("stored", ".jxl", files.download)
+                try {
+                    sync.downloadAndDecrypt(api, id, key, stored)
+                    packing.unpack(packed, stored, f)
+                } finally {
+                    stored.delete()
+                }
+            }
             f
         } catch (e: Exception) {
             null

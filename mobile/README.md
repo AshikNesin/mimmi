@@ -13,7 +13,7 @@ A minimal native Android (Kotlin + Jetpack Compose) and iOS (Swift + SwiftUI) bo
 pnpm install
 pnpm check            # repo checks + Android lint and unit tests
 pnpm screenshots      # renders the reference screens (light + dark) to android/app/build/outputs/roborazzi/
-pnpm size:android     # release download size vs. the 3 MB budget
+pnpm size:android     # release download size vs. the 4 MB budget
 ```
 
 Start a new app with `scripts/new-app.sh ../my-app [--platforms android]`, then `pnpm groot:setup` inside it.

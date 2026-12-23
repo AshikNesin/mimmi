@@ -2,6 +2,13 @@
 
 export type Kind = 'photo' | 'video' | 'voice'
 
+/** A blob that holds its file in a smaller, exactly reversible form. `bytes` is the packed size, `sha256` the original's. */
+export interface Packed {
+  codec: string
+  bytes: number
+  sha256: string
+}
+
 export interface Attachment {
   blob: string
   thumb: string | null
@@ -16,6 +23,9 @@ export interface Attachment {
   key: string
   thumb_key: string | null
   display_key: string | null
+  /** Set when `blob` (or `display`) is stored packed. `mime`, `name` and `bytes` always describe the original. */
+  packed?: Packed
+  display_packed?: Packed
   [extra: string]: unknown
 }
 
